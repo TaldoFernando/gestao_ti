@@ -110,7 +110,7 @@ Outras decisões: [stack TypeScript (0005)](docs/adr/0005-stack-typescript.md), 
 
 - Git;
 - Docker Desktop (ou Docker Engine) com Docker Compose v2;
-- Node.js 22 apenas se for executar o backend/front-end fora do Docker ou rodar os testes E2E localmente.
+- Node.js 22 para executar testes e scripts de preparação no computador; a aplicação completa pode rodar somente com Docker.
 
 ### Execução completa com Docker (recomendado)
 
@@ -248,13 +248,29 @@ preservados; `docker compose down -v` apaga os bancos e os logins municipais.
 
 Cada prefeitura começa com dados próprios vazios. Para apagar todas as prefeituras e recomeçar: `docker compose down -v`.
 
-### Desenvolvimento
+### Desenvolvimento e testes locais
+
+O caminho de execução validado é o Compose completo acima. Depois de editar o
+código, reconstrua o serviço afetado; por exemplo:
 
 ```bash
-docker compose up -d postgres-assets postgres-tickets rabbitmq mailpit
-cd apps/backend && npm install && npm run start:dev   # ver nest-cli.json para cada app
-cd apps/web && npm install && npm run dev             # Vite com proxy /api → :3000
+docker compose up -d --build --wait
+docker compose up -d --build --no-deps --wait web
+docker compose up -d --build --no-deps --wait asset-service
 ```
+
+Para checar tipos, testes unitários e builds no computador (Node.js 22):
+
+```bash
+(cd apps/backend && npm ci && npm run lint && npm test -- --runInBand && npm run build)
+(cd apps/web && npm ci && npm run build)
+```
+
+Os testes de integração usam a aplicação no Docker e uma prefeitura de teste
+provisionada; os comandos estão em [docs/testes.md](docs/testes.md). Não basta
+subir somente os bancos e executar o gateway no host: Redis, portas de acesso,
+DATABASE_URL e URLs dos serviços também precisam de configuração. Não há um
+perfil de hot reload fora do Docker pronto nesta entrega.
 
 ### Deploy em produção (blue-green)
 
