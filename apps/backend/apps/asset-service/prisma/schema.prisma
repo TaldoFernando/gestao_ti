@@ -35,7 +35,7 @@ model Tenant {
 // Setor principal (parentId nulo) ou local vinculado a ele (escola, UBS...).
 model Sector {
   id          String      @id @default(uuid())
-  tenantId    String      @default("00000000-0000-4000-8000-000000000001")
+  tenantId    String
   tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   name        String
   type        String
@@ -54,7 +54,7 @@ model Sector {
 
 model Equipment {
   id        String    @id @default(uuid())
-  tenantId  String    @default("00000000-0000-4000-8000-000000000001")
+  tenantId  String
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   name      String
   type      String
@@ -74,7 +74,7 @@ model Equipment {
 // Fica no asset-service para não criar um serviço só de auth (ver plano, seção 5).
 model User {
   id           String   @id @default(uuid())
-  tenantId     String?  @default("00000000-0000-4000-8000-000000000001")
+  tenantId     String?
   tenant       Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   name         String
   email        String   @unique
@@ -94,7 +94,7 @@ model User {
 // mesmo se o setor for renomeado ou excluído depois.
 model Movement {
   id          String    @id @default(uuid())
-  tenantId    String    @default("00000000-0000-4000-8000-000000000001")
+  tenantId    String
   tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   equipmentId String
   equipment   Equipment @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Cascade)

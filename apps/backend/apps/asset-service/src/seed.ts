@@ -11,7 +11,7 @@ export async function seed(db: PrismaClient) {
     throw new Error('PLATFORM_ADMIN_EMAIL já pertence a um usuário municipal. Use um e-mail exclusivo para o administrador da plataforma.');
   if (!existing) {
     await db.user.create({
-      data: { name: 'Administrador da plataforma', email, role: 'PLATFORM_ADMIN', tenantId: null, passwordHash: hashPassword(password) },
+      data: { name: 'Administrador da plataforma', email, role: 'PLATFORM_ADMIN', passwordHash: hashPassword(password) },
     });
   }
 }
