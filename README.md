@@ -176,7 +176,9 @@ docker compose down -v
 
 As credenciais são definidas localmente no `.env`; os valores de
 [`.env.example`](.env.example) são apenas exemplos e devem ser substituídos.
-O README não contém senhas reais para evitar expô-las no repositório.
+O administrador da plataforma entra com o endereço definido em
+`PLATFORM_ADMIN_EMAIL` e a senha definida em `PLATFORM_ADMIN_PASSWORD`.
+Não há uma senha fixa compartilhada no repositório.
 
 | Painel/conta | Login | Senha |
 |---|---|---|
@@ -198,21 +200,26 @@ Cada gestor é criado pelo administrador da plataforma.
 > mantenha-a em local seguro. Para contas municipais, guarde a senha definida
 > no cadastro ou use a troca de senha pelo próprio usuário.
 
-#### Contas da demonstração local
+#### Preparar prefeituras para demonstração
 
-Estas contas foram criadas na instância isolada de demonstração, acessível em
-<http://localhost:8081>. São contas de teste com dados fictícios e permissão de
-técnico; não use em produção.
+Cada pessoa que clonar e executar o sistema terá bancos e volumes Docker locais,
+independentes dos demais computadores e não enviados ao repositório. Em uma
+instalação nova, o seed cria somente o administrador da plataforma usando
+`PLATFORM_ADMIN_EMAIL` e `PLATFORM_ADMIN_PASSWORD` do `.env`; não há prefeituras
+nem gestores municipais de demonstração pré-cadastrados.
 
-| Prefeitura | E-mail | Senha |
-|---|---|---|
-| Prefeitura Teste Norte | `gestor.norte@example.test` | `GestorNorte-Teste-2026!` |
-| Prefeitura Teste Sul | `gestor.sul@example.test` | `GestorSul-Teste-2026!` |
+1. Defina e guarde as credenciais do administrador no `.env` antes de iniciar
+   pela primeira vez.
+2. Entre em <http://localhost:8080> e abra
+   <http://localhost:8080/plataforma/prefeituras>.
+3. Cadastre uma ou mais prefeituras. Para cada uma, escolha o nome, o slug e
+   um e-mail e senha próprios para o primeiro gestor.
+4. Anote os logins criados para a demonstração local. Eles só existirão nos
+   bancos daquele computador; cada colega deve criar os próprios.
 
-Elas existem somente no banco Docker dessa demonstração; uma instalação nova
-iniciada com `docker compose up` não as cria. Os dados permanecem após parar os
-containers, desde que os volumes sejam preservados; `docker compose down -v`
-remove as contas e os dados de teste.
+Não reutilize em ambientes reais as credenciais ou os dados criados para teste.
+Os dados locais permanecem após parar os containers, desde que os volumes sejam
+preservados; `docker compose down -v` apaga os bancos e os logins municipais.
 
 Cada prefeitura começa com dados próprios vazios. Para apagar todas as prefeituras e recomeçar: `docker compose down -v`.
 
