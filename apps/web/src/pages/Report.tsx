@@ -45,7 +45,7 @@ export default function Report() {
       <div className="print:hidden"><ErrorText>{pdfError}</ErrorText></div>
 
       <header className="border-b border-ink pb-5">
-        <p className="text-sm text-muted">Prefeitura Municipal de Jacaraú · Setor de Tecnologia da Informação</p>
+        <p className="text-sm text-muted">Prefeitura · Setor de Tecnologia da Informação</p>
         <h1 className="mt-3 text-3xl font-medium tracking-tight">Relação de equipamentos de TI</h1>
         <p className="mt-1 text-xl">{parent ? `${parent.name} › ` : ''}{sector.name}</p>
         <p className="mt-3 text-sm text-muted">Emitido em {today} · <span className="font-mono">{items.length}</span> {items.length === 1 ? 'item' : 'itens'}</p>

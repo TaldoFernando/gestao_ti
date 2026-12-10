@@ -28,7 +28,7 @@ const COLUMNS: { title: string; width: number; value: (e: ReportItem) => string;
 
 /** Termo de responsabilidade do setor em PDF (A4), com nº, data de emissão e campos de assinatura. */
 export function buildReportPdf(r: ReportInput, compress = true): Promise<Buffer> {
-  const doc = new PDFDocument({ size: 'A4', margin: 40, compress, bufferPages: true, info: { Title: `Termo de responsabilidade · ${r.sectorName}`, Author: 'Setor de TI · Prefeitura Municipal de Jacaraú' } });
+  const doc = new PDFDocument({ size: 'A4', margin: 40, compress, bufferPages: true, info: { Title: `Termo de responsabilidade · ${r.sectorName}`, Author: 'Setor de Tecnologia da Informação · Prefeitura' } });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
@@ -39,7 +39,7 @@ export function buildReportPdf(r: ReportInput, compress = true): Promise<Buffer>
   const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: 'America/Fortaleza' }).format(r.issuedAt);
 
   // Cabeçalho
-  doc.font('Helvetica').fontSize(9).fillColor('#666').text('Prefeitura Municipal de Jacaraú · Setor de Tecnologia da Informação', left, 40);
+  doc.font('Helvetica').fontSize(9).fillColor('#666').text('Prefeitura · Setor de Tecnologia da Informação', left, 40);
   doc.moveDown(0.8).font('Helvetica-Bold').fontSize(18).fillColor('#000').text('Termo de responsabilidade');
   doc.moveDown(0.1).font('Helvetica').fontSize(11).fillColor('#444').text('Relação de equipamentos de TI');
   doc.moveDown(0.3).fontSize(13).fillColor('#000').text(`${r.parentName ? `${r.parentName} › ` : ''}${r.sectorName}`);

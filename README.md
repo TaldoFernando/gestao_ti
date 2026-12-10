@@ -1,4 +1,4 @@
-# Gestão de TI e Chamados — Prefeitura Municipal de Jacaraú
+# Gestão de TI e Chamados — Plataforma para Prefeituras
 
 Sistema distribuído para o Setor de TI da Prefeitura: o **cidadão ou servidor abre chamados de suporte sem login**, os **técnicos** atendem a fila e controlam o **inventário de equipamentos** por setor, e o **responsável de cada setor** consulta e imprime a relação de equipamentos sob sua guarda. Substitui a planilha de patrimônio e o atendimento informal.
 
@@ -89,14 +89,70 @@ Outras decisões: [stack TypeScript (0005)](docs/adr/0005-stack-typescript.md), 
 - **Usuários no asset-service** em vez de um serviço de autenticação próprio (ADR 0007).
 - **Termo em PDF gerado no servidor** (`GET /api/sectors/:id/report.pdf`, com pdfkit) além da impressão pelo navegador: o arquivo sai igual em qualquer navegador e tem nº e data de emissão; em troca, o layout fica duplicado (tela e PDF).
 
-## Como executar
+## Como executar localmente
 
-Requisitos: Docker com Compose v2. Node 22 só para desenvolvimento fora do Docker.
+### Requisitos
+
+- Git;
+- Docker Desktop (ou Docker Engine) com Docker Compose v2;
+- Node.js 22 apenas se for executar o backend/front-end fora do Docker ou rodar os testes E2E localmente.
+
+### Execução completa com Docker (recomendado)
+
+1. Clone o repositório e entre na pasta do projeto:
+
+   ```bash
+   git clone https://github.com/TaldoFernando/gestao_ti.git
+   cd gestao_ti
+   ```
+
+2. Se quiser testar esta versão específica, selecione a branch `fullstack_sam`:
+
+   ```bash
+   git switch fullstack_sam
+   ```
+
+3. Crie o arquivo de configuração local a partir do exemplo:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+4. Abra o arquivo `.env` e troque, no mínimo, `POSTGRES_PASSWORD`,
+   `RABBITMQ_DEFAULT_PASS`, `JWT_SECRET` e `ADMIN_PASSWORD`. Esses valores são
+   usados pelos bancos, pelo RabbitMQ e pelo usuário administrador inicial.
+
+5. Suba todos os serviços e aguarde os healthchecks:
+
+   ```bash
+   docker compose up -d --build --wait
+   ```
+
+6. Confirme que os containers estão saudáveis:
+
+   ```bash
+   docker compose ps
+   ```
+
+7. Acesse o sistema em <http://localhost:8080> e entre com `ADMIN_EMAIL` e
+   `ADMIN_PASSWORD` definidos no `.env`. O formulário público fica em
+   <http://localhost:8080/abrir-chamado>.
+
+Para parar os serviços, preservando os dados:
 
 ```bash
-cp .env.example .env          # troque as senhas
-docker compose up -d --build --wait
+docker compose down
 ```
+
+Para parar os serviços e apagar bancos, uploads e demais volumes locais,
+começando novamente com os dados de exemplo:
+
+```bash
+docker compose down -v
+```
+
+> O comando `down -v` é destrutivo para os dados locais. Use-o apenas quando
+> quiser reinicializar o ambiente.
 
 | Endereço | O quê |
 |---|---|

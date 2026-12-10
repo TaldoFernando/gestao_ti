@@ -1,4 +1,4 @@
-# Plano de refatoração — Sistema de Gestão de TI e Chamados (Prefeitura de Jacaraú)
+# Plano de refatoração — Sistema de Gestão de TI e Chamados (Plataforma para Prefeituras)
 
 Branch: `refactor/fullstack`. O `main` continua com o protótipo estático até a migração terminar.
 

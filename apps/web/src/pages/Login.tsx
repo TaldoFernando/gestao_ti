@@ -30,7 +30,7 @@ export default function Login() {
         <h1 className="my-12 text-5xl font-medium leading-[1.02] tracking-tight md:text-6xl">
           Patrimônio e chamados de TI. <span className="text-[#8a8a8a]">Em um só lugar.</span>
         </h1>
-        <p className="text-sm text-[#9a9a9a]">Prefeitura Municipal de Jacaraú · Setor de Tecnologia da Informação</p>
+        <p className="text-sm text-[#9a9a9a]">Prefeitura · Setor de Tecnologia da Informação</p>
       </section>
       <section className="flex items-center p-8 md:p-12">
         <form onSubmit={submit} className="grid w-full max-w-sm gap-5">

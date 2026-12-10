@@ -5,7 +5,7 @@ const PUBLIC_URL = process.env.PUBLIC_URL ?? 'http://localhost:8080';
 export function render(e: TicketEvent): { subject: string; text: string } {
   const link = `${PUBLIC_URL}/acompanhar/${e.protocol}`;
   const hello = `Olá, ${e.requesterName}.`;
-  const footer = `\n\nAcompanhe em: ${link}\n\nSetor de TI · Prefeitura Municipal de Jacaraú`;
+  const footer = `\n\nAcompanhe em: ${link}\n\nSetor de Tecnologia da Informação · Prefeitura`;
   switch (e.type) {
     case 'ticket.created':
       return {
