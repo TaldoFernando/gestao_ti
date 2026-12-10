@@ -1,3 +1,5 @@
+-- Defaults let the previous application version keep writing to the legacy municipality during blue-green rollout.
+-- New application writes pass their tenant explicitly; remove these defaults only in a later contract migration.
 ALTER TABLE "Sector" DROP CONSTRAINT "Sector_parentId_fkey";
 ALTER TABLE "Equipment" DROP CONSTRAINT "Equipment_sectorId_fkey";
 ALTER TABLE "User" DROP CONSTRAINT "User_sectorId_fkey";
@@ -14,10 +16,10 @@ CREATE TABLE "Tenant" (
     CONSTRAINT "Tenant_pkey" PRIMARY KEY ("id")
 );
 
-ALTER TABLE "Sector" ADD COLUMN "tenantId" TEXT;
-ALTER TABLE "Equipment" ADD COLUMN "tenantId" TEXT;
-ALTER TABLE "User" ADD COLUMN "tenantId" TEXT;
-ALTER TABLE "Movement" ADD COLUMN "tenantId" TEXT;
+ALTER TABLE "Sector" ADD COLUMN "tenantId" TEXT NOT NULL DEFAULT '00000000-0000-4000-8000-000000000001';
+ALTER TABLE "Equipment" ADD COLUMN "tenantId" TEXT NOT NULL DEFAULT '00000000-0000-4000-8000-000000000001';
+ALTER TABLE "User" ADD COLUMN "tenantId" TEXT DEFAULT '00000000-0000-4000-8000-000000000001';
+ALTER TABLE "Movement" ADD COLUMN "tenantId" TEXT NOT NULL DEFAULT '00000000-0000-4000-8000-000000000001';
 
 INSERT INTO "Tenant" ("id", "name", "slug")
 SELECT '00000000-0000-4000-8000-000000000001', 'Prefeitura Municipal de Jacaraú', 'jacarau'
@@ -29,11 +31,8 @@ WHERE EXISTS (SELECT 1 FROM "Sector")
 UPDATE "Sector" SET "tenantId" = '00000000-0000-4000-8000-000000000001';
 UPDATE "Equipment" SET "tenantId" = '00000000-0000-4000-8000-000000000001';
 UPDATE "User" SET "tenantId" = '00000000-0000-4000-8000-000000000001' WHERE "role" <> 'PLATFORM_ADMIN';
+UPDATE "User" SET "tenantId" = NULL WHERE "role" = 'PLATFORM_ADMIN';
 UPDATE "Movement" SET "tenantId" = '00000000-0000-4000-8000-000000000001';
-
-ALTER TABLE "Sector" ALTER COLUMN "tenantId" SET NOT NULL;
-ALTER TABLE "Equipment" ALTER COLUMN "tenantId" SET NOT NULL;
-ALTER TABLE "Movement" ALTER COLUMN "tenantId" SET NOT NULL;
 
 CREATE UNIQUE INDEX "Tenant_slug_key" ON "Tenant"("slug");
 CREATE INDEX "Sector_tenantId_name_idx" ON "Sector"("tenantId", "name");

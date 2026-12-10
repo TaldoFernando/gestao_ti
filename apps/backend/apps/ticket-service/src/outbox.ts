@@ -53,7 +53,13 @@ export function startOutboxPublisher(db: PrismaClient, url = process.env.RABBITM
       if (!rows.length) return 0;
 
       for (const row of rows) {
-        c.publish(EXCHANGE, row.type, Buffer.from(JSON.stringify(row.payload)), {
+        const payload = {
+          ...row.payload,
+          tenantId: row.tenantId,
+          tenantSlug: row.payload.tenantSlug ?? 'jacarau',
+          tenantName: row.payload.tenantName ?? 'Prefeitura Municipal de Jacaraú',
+        };
+        c.publish(EXCHANGE, row.type, Buffer.from(JSON.stringify(payload)), {
           persistent: true,
           messageId: row.id,
           contentType: 'application/json',

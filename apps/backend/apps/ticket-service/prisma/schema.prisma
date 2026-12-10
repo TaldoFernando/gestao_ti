@@ -31,9 +31,9 @@ enum EventType {
 
 model Ticket {
   id            String       @id @default(uuid())
-  tenantId      String
-  tenantSlug    String
-  tenantName    String
+  tenantId      String       @default("00000000-0000-4000-8000-000000000001")
+  tenantSlug    String       @default("jacarau")
+  tenantName    String       @default("Prefeitura Municipal de Jacaraú")
   // Código aleatório (não sequencial): ninguém consulta o chamado de outra pessoa trocando o número.
   protocol      String
   requesterName String
@@ -64,7 +64,7 @@ model Ticket {
 
 model TicketEvent {
   id         String    @id @default(uuid())
-  tenantId   String
+  tenantId   String    @default("00000000-0000-4000-8000-000000000001")
   ticketId   String
   ticket     Ticket    @relation(fields: [tenantId, ticketId], references: [tenantId, id], onDelete: Cascade)
   type       EventType
@@ -77,7 +77,7 @@ model TicketEvent {
 
 model Attachment {
   id        String   @id @default(uuid())
-  tenantId  String
+  tenantId  String   @default("00000000-0000-4000-8000-000000000001")
   ticketId  String
   ticket    Ticket   @relation(fields: [tenantId, ticketId], references: [tenantId, id], onDelete: Cascade)
   filename  String
@@ -91,7 +91,7 @@ model Attachment {
 // O publisher (outbox.ts) envia ao RabbitMQ e marca publishedAt; se o broker cair, nada se perde.
 model Outbox {
   id          String    @id @default(uuid())
-  tenantId    String
+  tenantId    String    @default("00000000-0000-4000-8000-000000000001")
   type        String
   payload     Json
   createdAt   DateTime  @default(now())

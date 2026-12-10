@@ -1,3 +1,5 @@
+-- Defaults let the previous application version keep writing to the legacy municipality during blue-green rollout.
+-- New application writes pass their tenant explicitly; remove these defaults only in a later contract migration.
 ALTER TABLE "TicketEvent" DROP CONSTRAINT "TicketEvent_ticketId_fkey";
 ALTER TABLE "Attachment" DROP CONSTRAINT "Attachment_ticketId_fkey";
 
@@ -6,12 +8,12 @@ DROP INDEX "Ticket_status_createdAt_idx";
 DROP INDEX "Ticket_equipmentId_createdAt_idx";
 DROP INDEX "Outbox_publishedAt_createdAt_idx";
 
-ALTER TABLE "Ticket" ADD COLUMN "tenantId" TEXT;
-ALTER TABLE "Ticket" ADD COLUMN "tenantName" TEXT;
-ALTER TABLE "Ticket" ADD COLUMN "tenantSlug" TEXT;
-ALTER TABLE "TicketEvent" ADD COLUMN "tenantId" TEXT;
-ALTER TABLE "Attachment" ADD COLUMN "tenantId" TEXT;
-ALTER TABLE "Outbox" ADD COLUMN "tenantId" TEXT;
+ALTER TABLE "Ticket" ADD COLUMN "tenantId" TEXT NOT NULL DEFAULT '00000000-0000-4000-8000-000000000001';
+ALTER TABLE "Ticket" ADD COLUMN "tenantName" TEXT NOT NULL DEFAULT 'Prefeitura Municipal de Jacaraú';
+ALTER TABLE "Ticket" ADD COLUMN "tenantSlug" TEXT NOT NULL DEFAULT 'jacarau';
+ALTER TABLE "TicketEvent" ADD COLUMN "tenantId" TEXT NOT NULL DEFAULT '00000000-0000-4000-8000-000000000001';
+ALTER TABLE "Attachment" ADD COLUMN "tenantId" TEXT NOT NULL DEFAULT '00000000-0000-4000-8000-000000000001';
+ALTER TABLE "Outbox" ADD COLUMN "tenantId" TEXT NOT NULL DEFAULT '00000000-0000-4000-8000-000000000001';
 
 UPDATE "Ticket"
 SET "tenantId" = '00000000-0000-4000-8000-000000000001',
@@ -32,13 +34,6 @@ SET "tenantId" = '00000000-0000-4000-8000-000000000001',
         'tenantSlug', 'jacarau',
         'tenantName', 'Prefeitura Municipal de Jacaraú'
     );
-
-ALTER TABLE "Ticket" ALTER COLUMN "tenantId" SET NOT NULL;
-ALTER TABLE "Ticket" ALTER COLUMN "tenantName" SET NOT NULL;
-ALTER TABLE "Ticket" ALTER COLUMN "tenantSlug" SET NOT NULL;
-ALTER TABLE "TicketEvent" ALTER COLUMN "tenantId" SET NOT NULL;
-ALTER TABLE "Attachment" ALTER COLUMN "tenantId" SET NOT NULL;
-ALTER TABLE "Outbox" ALTER COLUMN "tenantId" SET NOT NULL;
 
 CREATE INDEX "Ticket_tenantId_status_createdAt_idx" ON "Ticket"("tenantId", "status", "createdAt");
 CREATE INDEX "Ticket_tenantId_equipmentId_createdAt_idx" ON "Ticket"("tenantId", "equipmentId", "createdAt");
