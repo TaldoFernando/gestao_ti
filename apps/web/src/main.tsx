@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
 import { logout, session, restoreSession } from './api';
+import PasswordRecovery from './pages/PasswordRecovery';
 import Login from './pages/Login';
 import Overview from './pages/Overview';
 import EquipmentPage from './pages/Equipment';
@@ -73,6 +74,8 @@ restoreSession().catch(() => undefined).then(() => createRoot(document.getElemen
   <StrictMode>
     <BrowserRouter>
       <Routes>
+        <Route path="/esqueci-senha" element={<PasswordRecovery />} />
+        <Route path="/redefinir-senha" element={<PasswordRecovery reset />} />
         <Route path="/login" element={<Login />} />
         <Route path="/prefeituras" element={<TenantDirectory />} />
         <Route path="/abrir-chamado" element={<Navigate to="/prefeituras" replace />} />

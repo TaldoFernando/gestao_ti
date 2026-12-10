@@ -1,18 +1,8 @@
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, UnauthorizedException } from '@nestjs/common';
 import { IsBoolean, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { hashPassword, checkPassword } from './passwords';
+export { hashPassword, checkPassword } from './passwords';
 import { db } from './db';
-
-export function hashPassword(password: string) {
-  const salt = randomBytes(16).toString('hex');
-  return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
-}
-
-export function checkPassword(password: string, stored: string) {
-  const [salt, hash] = stored.split(':');
-  const candidate = scryptSync(password, salt, 64);
-  return timingSafeEqual(candidate, Buffer.from(hash, 'hex'));
-}
 
 class LoginDto {
   @IsEmail() email: string;
@@ -59,6 +49,7 @@ export class UsersController {
     if (!user || !user.active || !checkPassword(dto.password, user.passwordHash)) throw new UnauthorizedException('E-mail ou senha inválidos.');
     if (user.role !== 'PLATFORM_ADMIN' && !user.tenant?.active) throw new UnauthorizedException('E-mail ou senha inválidos.');
     return {
+      authVersion: user.authVersion,
       id: user.id,
       name: user.name,
       email: user.email,
@@ -73,9 +64,9 @@ export class UsersController {
   // Consultado pelo gateway em cada requisição para invalidar imediatamente a sessão de usuário desativado.
   @Get('auth/status/:id')
   async status(@Param('id', ParseUUIDPipe) id: string) {
-    const user = await db.user.findUnique({ where: { id }, select: { active: true, tenantId: true, tenant: { select: { active: true } } } });
+    const user = await db.user.findUnique({ where: { id }, select: { authVersion: true, active: true, tenantId: true, tenant: { select: { active: true } } } });
     if (!user) throw new NotFoundException('Usuário não encontrado.');
-    return { active: user.active && (user.tenantId === null || user.tenant?.active === true), tenantId: user.tenantId };
+    return { authVersion: user.authVersion, active: user.active && (user.tenantId === null || user.tenant?.active === true), tenantId: user.tenantId };
   }
 
   @Get('users')
@@ -103,7 +94,7 @@ export class UsersController {
     const data = {
       name: dto.name,
       email: dto.email.toLowerCase(),
-      ...(dto.password ? { passwordHash: hashPassword(dto.password) } : {}),
+      ...(dto.password ? { passwordHash: hashPassword(dto.password), authVersion: { increment: 1 } } : {}),
     };
     return db.user.update({ where: { id: userId }, data, select: publicFields });
   }
@@ -126,7 +117,7 @@ export class UsersController {
       data: {
         ...fields,
         ...(fields.email ? { email: fields.email.toLowerCase() } : {}),
-        ...(password ? { passwordHash: hashPassword(password) } : {}),
+        ...(password ? { passwordHash: hashPassword(password), authVersion: { increment: 1 } } : {}),
       },
       select: publicFields,
     });

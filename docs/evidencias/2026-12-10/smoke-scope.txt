@@ -1,0 +1,23 @@
+ok   responsável lista apenas seu setor e os locais vinculados
+ok   responsável abre o próprio setor
+ok   responsável abre um local vinculado
+ok   responsável não abre setor alheio por id
+ok   técnico continua vendo todos os setores
+ok   técnico abre qualquer setor
+                                 Dload  Upload   Total   Spent    Left  Speed
+ok   formulário público continua vendo todos os setores
+ok   responsável vê exatamente a secretaria e a escola vinculada
+ok   equipamento de outro setor não abre por id
+ok   nem o histórico dele
+ok   filtrar por setor alheio não vaza nada...
+ok   ...retorna lista vazia
+ok   responsável baixa o termo do próprio setor
+ok   o arquivo é um PDF
+ok   e o do local vinculado
+ok   termo de outro setor não sai
+ok   técnico gera o termo de qualquer setor
+ok   sem login não gera termo
+ok   cadastro + 1 mudança de local (renomear não conta)
+ok   origem e destino com caminho completo
+ok   autor registrado
+ok   saiu do setor do responsável → some para ele

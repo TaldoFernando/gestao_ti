@@ -1,0 +1,2 @@
+ok   importação: simulação, aplicação, repetição, duplicados, conflito e rollback
+ok   sessão, CSRF e DLQ: listagem sem consumo, reenvio confirmado e descarte

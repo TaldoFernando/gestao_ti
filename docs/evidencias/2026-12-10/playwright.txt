@@ -1,0 +1,18 @@
+
+Running 9 tests using 1 worker
+
+(node:7280) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [login] › tests/auth.setup.ts:5:1 › login do técnico (134ms)
+(node:7307) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  2 [chromium] › tests/chamado-publico.spec.ts:4:1 › cidadão abre um chamado sem login e acompanha pelo protocolo (3.9s)
+  ✓  3 [chromium] › tests/chamado-publico.spec.ts:30:1 › protocolo que não existe mostra erro (5.9s)
+  ✓  4 [chromium] › tests/equipamentos.spec.ts:6:1 › técnico cadastra, edita e exclui um equipamento (1.2s)
+  ✓  5 [chromium] › tests/login.spec.ts:4:1 › senha errada mostra o erro e não entra (1.1s)
+  ✓  6 [chromium] › tests/login.spec.ts:13:1 › técnico entra, vê o menu completo e sai (1.1s)
+  ✓  7 [chromium] › tests/password-recovery.spec.ts:5:1 › usuário recupera a senha por e-mail sem intervenção do gestor (1.4s)
+  ✓  8 [chromium] › tests/responsavel.spec.ts:5:1 › responsável vê o inventário do próprio setor sem botões de edição (1.3s)
+  ✓  9 [chromium] › tests/tecnico-chamado.spec.ts:6:1 › técnico assume, responde e resolve um chamado; o cidadão vê a resposta (1.4s)
+
+  9 passed (18.1s)

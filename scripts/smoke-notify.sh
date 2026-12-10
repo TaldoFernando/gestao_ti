@@ -40,10 +40,13 @@ wait_for '[ "$(dlq_size)" -gt "$BEFORE" ]' 90 && echo "ok   após 3 falhas a men
 docker compose start mailpit >/dev/null 2>&1
 docker compose logs --since 2m notification-worker 2>&1 | grep -q "tentativa 2/3" && echo "ok   retry registrado no log do worker"
 
-# 4. Inventário fora do ar: o chamado abre mesmo assim (isolamento de falhas, ADR 0001)
+# 4. Inventário fora: aquece o tenant público em todas as réplicas antes da parada.
+# O cache vale 30 s; sem tenant conhecido, a API falha fechada em vez de aceitar dados sem prefeitura.
+for _ in $(seq 1 10); do curl -s -o /dev/null -H "x-tenant-slug: $TENANT_SLUG" "$B/sectors"; done
 docker compose stop asset-service >/dev/null 2>&1
 P=$(curl -s -H "x-tenant-slug: $TENANT_SLUG" -X POST "$B/tickets" -F requesterName=Teste -F email=asset.$RUN@exemplo.com -F whatsapp=83999990000 -F title=Teste-isolamento -F description=D | j "o.protocol")
 [[ $P == JAC-* ]] && echo "ok   chamado abre com o inventário parado ($P)" || { echo "FAIL isolamento: $P"; docker compose start asset-service >/dev/null; exit 1; }
 expect "$(curl -s -o /dev/null -w '%{http_code}' -H "x-tenant-slug: $TENANT_SLUG" "$B/sectors")" 503 "gateway responde 503 para o inventário em vez de cair"
+expect "$(curl -s -o /dev/null -w '%{http_code}' -H 'x-tenant-slug: prefeitura-nao-cacheada' "$B/sectors")" 503 "prefeitura não identificável é recusada com segurança"
 docker compose start asset-service >/dev/null 2>&1
 wait_for '[ "$(sectors_status)" = 200 ]' 90 && echo "ok   inventário volta sozinho"

@@ -41,6 +41,7 @@ export default function Login() {
           <Field label="Senha">
             <input name="password" type="password" required autoComplete="current-password" className={input} />
           </Field>
+          <Link to="/esqueci-senha" className="text-sm underline underline-offset-4">Esqueci minha senha</Link>
           <ErrorText>{error}</ErrorText>
           <Button variant="primary" disabled={busy} className="w-full">{busy ? 'Entrando…' : 'Entrar'}</Button>
           <p className="text-sm text-muted">Precisa de suporte? <Link to="/prefeituras" className="text-ink underline underline-offset-4">Acesse o portal da sua prefeitura</Link>.</p>

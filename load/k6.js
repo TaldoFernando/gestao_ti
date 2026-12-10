@@ -22,7 +22,7 @@ export const options = {
 };
 
 export function setup() {
-  const headers = { 'content-type': 'application/json', 'X-Requested-With': 'gestao-ti' };
+  const headers = { 'content-type': 'application/json', 'X-Requested-With': 'gestao-ti', 'x-tenant-slug': __ENV.TENANT_SLUG };
   const login = http.post(`${BASE}/auth/login`, JSON.stringify({ email: __ENV.ADMIN_EMAIL, password: __ENV.ADMIN_PASSWORD }), { headers });
   const created = http.post(`${BASE}/tickets`, JSON.stringify({ requesterName: 'Carga', email: 'carga@exemplo.com', whatsapp: '83999990000', title: 'Teste de carga', description: 'k6' }), { headers });
   const cookie = login.cookies['ti-session']?.[0]?.value;
@@ -33,12 +33,12 @@ export function setup() {
 }
 
 export function openTicket() {
-  const res = http.post(`${BASE}/tickets`, JSON.stringify({ requesterName: 'Carga', email: 'carga@exemplo.com', whatsapp: '83999990000', title: 'Teste de carga', description: 'k6' }), { headers: { 'content-type': 'application/json', 'X-Requested-With': 'gestao-ti' } });
+  const res = http.post(`${BASE}/tickets`, JSON.stringify({ requesterName: 'Carga', email: 'carga@exemplo.com', whatsapp: '83999990000', title: 'Teste de carga', description: 'k6' }), { headers: { 'content-type': 'application/json', 'X-Requested-With': 'gestao-ti', 'x-tenant-slug': __ENV.TENANT_SLUG } });
   check(res, { '201': (r) => r.status === 201 });
 }
 
 export function track(data) {
-  check(http.get(`${BASE}/tickets/protocol/${data.protocol}`), { '200': (r) => r.status === 200 });
+  check(http.get(`${BASE}/tickets/protocol/${data.protocol}`, { headers: { 'x-tenant-slug': __ENV.TENANT_SLUG } }), { '200': (r) => r.status === 200 });
 }
 
 export function inventory(data) {

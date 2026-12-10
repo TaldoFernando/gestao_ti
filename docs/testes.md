@@ -10,13 +10,14 @@ Cada decisão de arquitetura tem um teste que falha se ela quebrar. Todos rodam 
 | Integração | `scripts/smoke-scope.sh` | (cria e apaga os próprios dados) escopo do responsável (lista, detalhe, histórico, filtro por setor alheio), registro de movimentações | 0007 |
 | Réplicas | `scripts/smoke-replicas.sh` | limitador compartilhado pelos gateways via Redis; 40 chamados enviados por duas réplicas do ticket-service sem e-mails duplicados | 0003, 0004 |
 | Resiliência | `scripts/smoke-notify.sh` | RabbitMQ parado, SMTP parado (retry → DLQ), inventário parado | 0001, 0004 |
+| Recuperação de senha | `scripts/test-password-recovery.cjs` e `e2e/tests/password-recovery.spec.ts` | envio SMTP ao Mailpit, uso único concorrente, expiração, outra prefeitura intacta e sessões antigas inválidas | 0010 |
 | Carga | `load/k6.js` (k6 em container) | capacidade com 70 usuários virtuais e comportamento do rate limit | 0003 |
 | Interface | `e2e/tests/*.spec.ts` (Playwright, Chromium) | login e logout, chamado público e consulta pelo protocolo, técnico assume/responde/resolve (nota interna invisível ao cidadão), cadastro/edição/exclusão de equipamento, responsável sem botões de edição e com o termo em PDF | 0006, 0007 |
 | Observabilidade | `scripts/smoke-metrics.sh` | Prometheus coleta os 4 serviços e as 3 filas do RabbitMQ, métricas por rota e status, healthcheck fora das métricas, métricas não públicas, Grafana com o painel provisionado | — |
 | Deploy | `deploy/test-bluegreen.sh` | blue-green v1 → v2 → rollback com tráfego contínuo: zero falhas, sessão mantida, só a cor ativa no ar | 0008 |
 | Migrações | `scripts/check-migrations.sh` | nenhuma migração apaga, renomeia ou torna obrigatório sem a marca de contração | 0008 |
 
-## Resultados (12/11/2026, máquina de desenvolvimento, Docker Desktop no Windows)
+## Resultados históricos (12/11/2026, máquina de desenvolvimento, Docker Desktop no Windows)
 
 ### Integração e resiliência: todos passando
 
@@ -31,7 +32,7 @@ Resiliência em detalhe:
 |---|---|---|
 | RabbitMQ parado | chamado abre (201), nenhum e-mail sai; quando o broker volta, o e-mail sai | ✔ outbox reenviou sozinho |
 | SMTP parado | 3 tentativas com 10 s de espera, depois `notifications.dlq` | ✔ mensagem na DLQ com `x-last-error` |
-| asset-service parado | chamado abre sem o nome do setor e com o patrimônio só como texto (sem vínculo); gateway responde 503 no inventário e não cai | ✔ e volta sozinho com `restart: unless-stopped` |
+| asset-service parado | com tenant em cache válido, chamado abre sem o nome do setor; sem tenant identificável, gateway responde 503; gateway responde 503 no inventário e não cai | ✔ e volta sozinho com `restart: unless-stopped` |
 
 ### Carga (k6, 60 s, 3 cenários em paralelo)
 
@@ -62,7 +63,12 @@ Cenários: abertura de chamado (até 20 por segundo), 30 usuários consultando p
 
 ```bash
 cp .env.example .env
+# Somente em ambiente de testes descartável:
+printf '\nTENANT_SLUG=ci-prefeitura\nASSET_TENANT_SLUG=ci-prefeitura\nADMIN_PASSWORD=SenhaMunicipalTeste-2026!\n' >> .env
 docker compose up -d --build --wait
+set -a; . ./.env; set +a
+node scripts/prepare-test-tenant.cjs
+docker compose exec -T redis redis-cli FLUSHDB
 # Entre como administrador da plataforma, cadastre uma prefeitura e seu gestor.
 # Configure no .env: TENANT_SLUG, ASSET_TENANT_SLUG, ADMIN_EMAIL e ADMIN_PASSWORD para essa prefeitura.
 ./scripts/smoke-assets.sh && ./scripts/smoke-tickets.sh && ./scripts/smoke-scope.sh
@@ -112,7 +118,7 @@ Cada serviço expõe `/metrics` na porta interna 9464 (fora do gateway, então n
 
 Para ver os números do teste de carga no painel, rode o k6 (seção "Como reproduzir") com o Grafana aberto nos últimos 15 minutos.
 
-> **Prints do painel:** _adicionar aqui os prints do Grafana durante o teste de carga e durante o `smoke-notify.sh` (DLQ subindo)._
+> O painel provisionado foi validado por `smoke-metrics.sh`. As evidências numéricas atuais estão no resumo k6 e nos logs sanitizados; capturas do Grafana não foram usadas como substituto dessas métricas.
 
 ### Deploy blue-green
 
@@ -148,3 +154,84 @@ Esse script pausa e religa o worker; execute os smoke tests em sequência, em
 ambiente de teste. O teste de importação cria e remove somente seus dados
 identificados por UUID. `COOKIE_SECURE=false` no `.env.example` permite testar
 via HTTP local; a suíte Jest verifica os atributos seguros padrão do cookie.
+
+## Verificação final da versão multi-prefeitura — 10/12/2026
+
+Base auditada: `fbf1da81795400fdae66644df7ed10686d8d22ce`, com as alterações desta
+entrega na `feature/multi-prefeitura`. Evidências sanitizadas em
+[`docs/evidencias/2026-12-10`](evidencias/2026-12-10/). Não incluem senhas, cookies
+ou tokens de recuperação. Os resultados históricos de novembro foram mantidos
+como histórico, não apresentados como medição desta versão.
+
+### Ambiente e execução
+
+- macOS/Darwin arm64, Docker Desktop, 15 CPUs e 8.318.844.928 bytes de RAM atribuídos
+  à VM Docker; dados fictícios em projeto Compose isolado `gestao-ti-final-audit`.
+- Duas réplicas de gateway e duas de ticket-service; um asset-service e um worker.
+- PostgreSQL 16, Redis, RabbitMQ, Mailpit, Prometheus e Grafana.
+- `npm run lint`, 61 testes Jest (14 suítes) e build dos quatro serviços: aprovados.
+- Build TypeScript/Vite do front: aprovado.
+- Playwright/Chromium: 9 testes aprovados, incluindo recuperação de senha com e-mail
+  capturado pelo Mailpit e reutilização de link recusada.
+- Scripts de chamados, escopo, resiliência, importação/DLQ, métricas, inventário e
+  réplicas: aprovados. O teste de réplicas recebeu exatamente um e-mail para cada
+  um dos 40 chamados desse cenário; isso não transforma a entrega pelo menos uma
+  vez em uma garantia global de exatamente uma vez.
+- `test-password-recovery.cjs`: API + Postgres + SMTP/Mailpit aprovados; duas
+  tentativas simultâneas de reset resultaram em um sucesso e uma recusa, sem alterar
+  a outra prefeitura. Expiração, tenant inativo e sessão antiga foram recusados.
+- Verificação de migrações: passou, com as duas rupturas legadas declaradas em
+  `contract.md`; a primeira transição multi-tenant exige manutenção, não blue-green.
+
+### Carga atual — k6 0.54.0, 60 segundos
+
+Limitador funcional validado nos testes de réplicas e desligado apenas nesta
+medição de capacidade. O teste usa a prefeitura provisionada em TENANT_SLUG,
+com login municipal, abertura pública, consulta e inventário em paralelo. Não
+é uma medição de produção nem uma promessa de capacidade em outro equipamento.
+
+| Métrica | Resultado |
+|---|---:|
+| Requisições HTTP | 150.149 |
+| Vazão média | 2.499,31 req/s |
+| Falhas HTTP | 0,00% |
+| p95 geral | 36,62 ms |
+| p95 abertura de chamado | 48,35 ms (limite 800 ms) |
+| p95 consulta de protocolo | 27,66 ms (limite 300 ms) |
+| p95 inventário autenticado | 42,82 ms (limite 300 ms) |
+
+Resumo original do k6: [`k6-summary.json`](evidencias/2026-12-10/k6-summary.json).
+O JSON do k6 0.54 representa `false` nos campos de threshold quando o limite não
+foi violado; a execução terminou com código 0. Usar a taxa `http_req_failed.value`
+para interpretar falhas, não inferir o resultado apenas pelos nomes passes/fails
+internos desse tipo de métrica.
+
+### Reprodução dos testes novos
+
+```sh
+# Em uma instalação descartável de testes, com prefeitura/gestor provisionados:
+docker compose exec -T asset-service node - < scripts/test-password-recovery.cjs
+cd e2e
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
+Cada teste roda com contas e dados fictícios. O teste E2E de recuperação cria uma
+conta própria; não altera a senha do administrador usado pelos outros testes.
+A caixa Mailpit é a única destinatária dos envios desta verificação.
+
+### Deploy e rollback desta rodada
+
+`deploy/test-bluegreen.sh` passou: azul v1 -> verde v2 -> rollback para azul, com
+**1.604 requisições contínuas e zero falhas**, sessão mantida e somente a cor ativa
+em atendimento ao final. As imagens locais já verificadas desta revisão foram
+etiquetadas v1 e v2 para testar a mecânica de troca/rollback na porta 18080. Não foi
+um teste de compatibilidade com um binário anterior ao multi-tenancy, nem substitui
+o procedimento de manutenção da migração legada. Evidência: [blue-green.txt](evidencias/2026-12-10/blue-green.txt).
+
+O teste revelou que RATE_LIMIT_OFF não era propagado pelo mapa de ambiente dos
+gateways de produção quando fornecido no comando. O parâmetro foi alinhado ao
+Compose local, mantendo o padrão 0. Em produção, não desligar a proteção; o valor
+1 é exclusivo do teste de tráfego contínuo/capacidade. O gerador de tráfego agora
+é encerrado por trap mesmo se uma verificação falhar.

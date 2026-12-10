@@ -13,6 +13,8 @@ rm -rf deploy/state
 bash deploy/deploy.sh v1
 expect "$(bash deploy/deploy.sh status)" "ativa: blue · azul: v1 · verde: none · worker: v1" "primeiro deploy sobe na cor azul"
 
+BASE_URL="$B/api" node scripts/prepare-test-tenant.cjs
+
 # Sessão aberta antes da troca: as duas cores usam o mesmo JWT_SECRET, então o login continua valendo.
 JAR=$(mktemp)
 curl -s -c "$JAR" -o /dev/null -X POST "$B/api/auth/login" -H 'X-Requested-With: gestao-ti' -H 'content-type: application/json' \
@@ -20,8 +22,14 @@ curl -s -c "$JAR" -o /dev/null -X POST "$B/api/auth/login" -H 'X-Requested-With:
 
 # Tráfego contínuo durante os dois deploys: API (passa por gateway e asset-service) e a página do front.
 CODES=$(mktemp); RUN=$(mktemp)
+cleanup() {
+  rm -f "$RUN"
+  if [ -n "${LOOP:-}" ]; then wait "$LOOP" || true; fi
+  rm -f "$JAR" "$CODES"
+}
+trap cleanup EXIT
 ( while [ -f "$RUN" ]; do
-    curl -s -o /dev/null -w '%{http_code}\n' --max-time 10 "$B/api/sectors" >> "$CODES"
+    curl -s -o /dev/null -w '%{http_code}\n' --max-time 10 "$B/api/tenants/public" >> "$CODES"
     curl -s -o /dev/null -w '%{http_code}\n' --max-time 10 "$B/" >> "$CODES"
     sleep 0.05
   done ) &
@@ -35,7 +43,7 @@ expect "$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$B/api/auth/session"
 bash deploy/deploy.sh rollback
 expect "$(bash deploy/deploy.sh status)" "ativa: blue · azul: v1 · verde: v2 · worker: v1" "rollback volta para a azul com a v1"
 
-rm -f "$RUN"; wait "$LOOP"
+rm -f "$RUN"; wait "$LOOP"; LOOP=
 TOTAL=$(wc -l < "$CODES" | tr -d ' ')
 FAILS=$(grep -cv '^200$' "$CODES" || true)
 echo "     $TOTAL requisições durante os deploys, $FAILS com erro"

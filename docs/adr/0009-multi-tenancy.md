@@ -36,3 +36,14 @@ sem login, portanto o portal público identifica a prefeitura por um slug na URL
 - A migração legada associa os dados existentes ao tenant `jacarau`.
 - Adicionar qualquer novo recurso com dados municipais exige incluir e validar
   o tenant em todos os caminhos de leitura, gravação, tarefas assíncronas e testes.
+
+## Compatibilidade da transição legada
+
+As migrações que tornam tenantId obrigatório são incompatíveis com versões antigas
+sem tenant. O primeiro upgrade exige backup dos bancos/uploads e janela de
+manutenção; não é um blue-green sem indisponibilidade entre a aplicação antiga e a
+multi-prefeitura. Os arquivos `contract.md` ao lado dessas migrações registram essa
+limitação sem modificar o checksum dos SQLs já aplicados. Depois de ambos os schemas
+e aplicações migrarem, versões multi-tenant compatíveis podem usar o ADR 0008.
+
+A resolução pública usa cache por 30 s em cada gateway. Na indisponibilidade do asset-service, um tenant conhecido só continua utilizável dentro dessa janela; um slug sem cache é recusado com 503. A revogação de conta/tenant autenticado depende da consulta de estado em cada requisição.

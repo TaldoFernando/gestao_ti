@@ -1,0 +1,14 @@
+ok   inventário exige login
+ok   senha errada
+ok   técnico logado lê inventário
+ok   cabeçalho forjado não autentica
+ok   responsável lê inventário
+ok   responsável não cadastra
+ok   filtro por setor inclui locais vinculados
+ok   setor com locais não pode ser excluído
+ok   patrimônio duplicado
+ok   validação de entrada
+ok   excluir local
+ok   equipamento fica sem setor
+ok   excluir equipamento
+ok   login bloqueado após 5 tentativas por minuto

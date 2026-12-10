@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -48,11 +49,11 @@ async function guard(req: Request, res: Response, next: NextFunction) {
   if (!csrfAllowed(req)) return void res.status(403).json({ message: 'Origem ou cabeçalho de proteção CSRF inválido.' });
   const user = currentUser(req);
   // Uma sessão antiga desativada não pode impedir o login de outra conta nem o logout.
-  if (user && !['/api/auth/login', '/api/auth/logout'].includes(req.path)) {
+  if (user && !['/api/auth/login', '/api/auth/logout', '/api/auth/forgot-password', '/api/auth/reset-password'].includes(req.path)) {
     const status = await fetch(`${ASSET}/api/auth/status/${encodeURIComponent(user.sub)}`).catch(() => null);
     if (!status) return void res.status(503).json({ message: 'Serviço de autenticação temporariamente indisponível.' });
     const state = status.ok ? await status.json().catch(() => ({ active: false, tenantId: null })) : null;
-    if (!state?.active || state.tenantId !== user.tenantId) {
+    if (!state?.active || state.tenantId !== user.tenantId || (state.authVersion ?? 0) !== (user.authVersion ?? 0)) {
       clearSession(res);
       return void res.status(401).json({ message: 'Sua sessão não é mais válida. Entre novamente.' });
     }
@@ -108,6 +109,7 @@ async function login(req: Request, res: Response) {
   if (!upstream.ok) return res.status(upstream.status).json(body);
   const user: User = {
     sub: body.id,
+    authVersion: body.authVersion ?? 0,
     role: body.role,
     sectorId: body.sectorId,
     tenantId: body.tenantId,
@@ -118,6 +120,21 @@ async function login(req: Request, res: Response) {
   res.cookie(COOKIE, jwt.sign(user), cookieOptions());
   res.setHeader('Cache-Control', 'no-store');
   res.json({ user });
+}
+
+async function passwordRecovery(req: Request, res: Response) {
+  if (req.path.endsWith('forgot-password') && typeof req.body?.email === 'string') {
+    const key = createHash('sha256').update(req.body.email.trim().toLowerCase()).digest('hex');
+    try {
+      if (await rateLimited(`recovery-account:${key}`, 'POST', '/api/auth/forgot-password'))
+        return res.status(202).json({ message: 'Se o e-mail estiver cadastrado e ativo, você receberá um link para redefinir sua senha.' });
+    } catch { return res.status(503).json({ message: 'Serviço temporariamente indisponível.' }); }
+  }
+  try {
+    const upstream = await fetch(`${ASSET}${req.path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req.body ?? {}), signal: AbortSignal.timeout(10_000) });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(upstream.status).json(await upstream.json());
+  } catch { return res.status(503).json({ message: 'Serviço temporariamente indisponível.' }); }
 }
 
 async function proxy(req: Request, res: Response, next: NextFunction) {
@@ -151,6 +168,10 @@ export async function createApp() {
   app.getHttpAdapter().getInstance().set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 1));
   app.use(httpMetrics);
   app.use(guard);
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'POST' || !/^\/api\/auth\/(forgot-password|reset-password)$/.test(req.path)) return next();
+    return express.json({ limit: '8kb' })(req, res, () => passwordRecovery(req, res));
+  });
   app.use('/api/auth/login', express.json(), (req: Request, res: Response, next: NextFunction) =>
     req.method === 'POST' ? login(req, res) : next());
   app.use('/api/auth/session', (req: Request, res: Response, next: NextFunction) => {

@@ -1,0 +1,2 @@
+ok   gateway replicas compartilham o limite no Redis
+ok   40 chamados criados nas duas réplicas receberam exatamente 1 e-mail cada (multi-replica-1796944357954)

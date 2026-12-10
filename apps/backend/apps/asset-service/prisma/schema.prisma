@@ -79,6 +79,8 @@ model User {
   name         String
   email        String   @unique
   passwordHash String
+  authVersion  Int      @default(0)
+  passwordResets PasswordReset[]
   active       Boolean  @default(true)
   role         Role
   // Responsável enxerga só o próprio setor (etapa 7).
@@ -105,4 +107,25 @@ model Movement {
 
   @@index([tenantId, equipmentId, at])
   @@index([equipmentId, at])
+}
+
+// Hash para validar o link; o token bruto só existe cifrado enquanto aguarda envio SMTP.
+model PasswordReset {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email          String
+  tokenHash      String   @unique
+  encryptedToken String?
+  expiresAt      DateTime
+  authVersion    Int
+  usedAt         DateTime?
+  sentAt         DateTime?
+  noticeSentAt   DateTime?
+  attempts       Int      @default(0)
+  nextAttemptAt  DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([nextAttemptAt, attempts])
 }

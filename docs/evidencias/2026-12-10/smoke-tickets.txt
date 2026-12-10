@@ -1,0 +1,16 @@
+ok   formulário público lista setores
+ok   chamado aberto sem login (JAC-Q24U-ENWG)
+ok   patrimônio inexistente é recusado
+ok   validação do formulário
+ok   anexo de tipo proibido
+ok   acompanhamento pelo protocolo (minúsculas aceitas)
+ok   consulta pública não expõe dados pessoais
+ok   fila exige login
+ok   chamado ligado ao equipamento do inventário
+ok   histórico do equipamento lista o chamado
+ok   assumir chamado coloca em atendimento
+ok   cidadão vê o status atualizado
+ok   cidadão vê a resposta pública
+ok   cidadão não vê notas internas
+ok   técnico baixa o anexo
+ok   anexo exige login

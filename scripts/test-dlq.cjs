@@ -8,6 +8,7 @@ const base = 'http://localhost:3000/api';
   const login = await fetch(`${base}/auth/login`, { method: 'POST', headers: csrf, body: JSON.stringify({ email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD }) });
   assert.equal(login.status, 200);
   const body = await login.json(); assert.equal(body.token, undefined);
+  const tenantId = body.user.tenantId;
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const headers = { ...csrf, Cookie: cookie };
   assert.match(login.headers.get('set-cookie'), /HttpOnly/); assert.match(login.headers.get('set-cookie'), /SameSite=Strict/);
@@ -18,8 +19,8 @@ const base = 'http://localhost:3000/api';
   const ch = await conn.createConfirmChannel();
   const protocol = `SMOKE-${randomUUID()}`;
   try {
-    for (let i = 0; i < 2; i++) ch.sendToQueue('notifications.dlq', Buffer.from(JSON.stringify({ type: 'ticket.created', protocol, requesterName: 'Teste', title: 'Teste', email: 'smoke@example.com' })), { messageId: `${protocol}-${i}`, persistent: true, headers: { 'x-last-error': 'Falha de teste', 'x-attempts': 3, 'x-completed-channels': ['email'] } });
-    ch.sendToQueue('notifications.dlq', Buffer.from('null'), { messageId: `${protocol}-invalid`, persistent: true, headers: { 'x-last-error': protocol } });
+    for (let i = 0; i < 2; i++) ch.sendToQueue('notifications.dlq', Buffer.from(JSON.stringify({ type: 'ticket.created', protocol, requesterName: 'Teste', title: 'Teste', email: 'smoke@example.com' })), { messageId: `${protocol}-${i}`, persistent: true, headers: { tenantId, 'x-last-error': 'Falha de teste', 'x-attempts': 3, 'x-completed-channels': ['email'] } });
+    ch.sendToQueue('notifications.dlq', Buffer.from('null'), { messageId: `${protocol}-invalid`, persistent: true, headers: { tenantId, 'x-last-error': protocol } });
     await ch.waitForConfirms();
     const list = async () => { const res = await fetch(`${base}/notifications/dlq`, { headers }); assert.equal(res.status, 200); return (await res.json()).items.filter((m) => m.protocol === protocol); };
     const rawList = await (await fetch(`${base}/notifications/dlq`, { headers })).json();

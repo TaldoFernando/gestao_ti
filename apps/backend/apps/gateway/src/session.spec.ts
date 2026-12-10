@@ -120,3 +120,19 @@ it('usa o slug do portal público mesmo quando há sessão de outra prefeitura',
   expect(headers.get('x-tenant-id')).toBe('public-tenant');
   expect(headers.get('x-user-role')).toBeNull();
 });
+
+it('encaminha recuperação sem login, mas exige CSRF e não aceita origem externa', async () => {
+  for (const route of ['forgot-password', 'reset-password']) {
+    await request(app.getHttpServer()).post(`/api/auth/${route}`).send({}).expect(403);
+    await request(app.getHttpServer()).post(`/api/auth/${route}`).set('X-Requested-With', 'gestao-ti').set('Origin', 'https://externo.example').send({}).expect(403);
+  }
+  global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ message: 'Solicitação recebida.' }), { status: 202 }));
+  await request(app.getHttpServer()).post('/api/auth/forgot-password').set('X-Requested-With', 'gestao-ti').send({ email: 'user@example.com' }).expect(202);
+  expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/api/auth/forgot-password'), expect.objectContaining({ method: 'POST' }));
+});
+
+it('recusa a sessão antiga quando a versão de credenciais muda', async () => {
+  const login = await request(app.getHttpServer()).post('/api/auth/login').set('X-Requested-With', 'gestao-ti').send({ email: 'x@y.com', password: 'test' }).expect(200);
+  global.fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({ active: true, tenantId: user.tenantId, authVersion: 1 }), { status: 200 }));
+  await request(app.getHttpServer()).get('/api/auth/session').set('Cookie', login.headers['set-cookie'][0].split(';')[0]).expect(401);
+});

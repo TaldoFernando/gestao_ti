@@ -9,4 +9,5 @@
 - **Consequências:**
   - **+** Uma regra de escopo só, num lugar só (`scope()` em `asset-service/src/main.ts`), testada em `smoke-scope.sh`.
   - **−** Se outro serviço precisar de usuários, a autenticação deve ir para um serviço próprio.
-  - **−** Ainda não há edição nem desativação de usuários, nem troca de senha.
+  - **+** Há edição e desativação por técnico da mesma prefeitura, edição do próprio perfil e troca de senha com a senha atual. A recuperação por e-mail é descrita no ADR 0010.
+  - **+** O administrador da plataforma provisiona prefeituras, mas não acessa registros municipais. Relações usam tenantId e chaves compostas (ADR 0009).

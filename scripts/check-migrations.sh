@@ -12,6 +12,7 @@ RISKY='DROP[[:space:]]+(COLUMN|TABLE)|RENAME|SET[[:space:]]+NOT[[:space:]]+NULL|
 fail=0
 for file in $(find "${dirs[@]}" -name migration.sql | sort); do
   if head -n 3 "$file" | grep -qi -- '-- contract:'; then echo "ok   $file (contração autorizada)"; continue; fi
+  if [ -s "$(dirname "$file")/contract.md" ]; then echo "ok   $file (ruptura legada documentada em contract.md; exige manutenção)"; continue; fi
   # NOT NULL com DEFAULT é seguro: a versão antiga não manda o campo e o banco preenche.
   bad=$(grep -n -i -E "$RISKY" "$file" | grep -v -i 'DEFAULT' || true)
   if [ -n "$bad" ]; then

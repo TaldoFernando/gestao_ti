@@ -34,12 +34,19 @@ jobs:
     needs: [backend, web]
     steps:
       - uses: actions/checkout@v4
-      - run: cp .env.example .env
+      - run: |
+          cp .env.example .env
+          echo TENANT_SLUG=ci-prefeitura >> .env
+          echo ASSET_TENANT_SLUG=ci-prefeitura >> .env
+          echo ADMIN_PASSWORD=SenhaMunicipalCI-2026! >> .env
       - run: docker compose up -d --build --wait --wait-timeout 300 --scale gateway=2 --scale ticket-service=2
+      - run: set -a; . ./.env; set +a; node scripts/prepare-test-tenant.cjs
+      - run: docker compose exec -T redis redis-cli FLUSHDB
       - run: ./scripts/smoke-tickets.sh
       - run: ./scripts/smoke-scope.sh
       - run: ./scripts/smoke-notify.sh
       - run: ./scripts/smoke-operations.sh
+      - run: docker compose exec -T asset-service node - < scripts/test-password-recovery.cjs
       - run: bash scripts/smoke-metrics.sh
       # Zera a janela compartilhada antes do teste que termina bloqueando o login.
       - run: docker compose exec -T redis redis-cli FLUSHDB
@@ -86,7 +93,11 @@ jobs:
     needs: [backend, web]
     steps:
       - uses: actions/checkout@v4
-      - run: cp .env.example .env && echo RATE_LIMIT_OFF=1 >> .env
+      - run: |
+          cp .env.example .env
+          echo RATE_LIMIT_OFF=1 >> .env
+          echo TENANT_SLUG=deploy-test >> .env
+          echo ADMIN_PASSWORD=SenhaMunicipalCI-2026! >> .env
       - run: IMAGE_PREFIX=local/gestao_ti TAGS="v1 v2" bash deploy/publish.sh --no-push
       - run: bash deploy/test-bluegreen.sh
       - if: failure()

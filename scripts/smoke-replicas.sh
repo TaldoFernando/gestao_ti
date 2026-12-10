@@ -21,6 +21,7 @@ for id in "${ticket_ids[@]}"; do
 done
 
 docker run --rm --network "$network" \
+  --env-file .env \
   -e GATEWAY_A="${gateway_ips[0]}" \
   -e GATEWAY_B="${gateway_ips[1]}" \
   -e TICKET_A="${ticket_ips[0]}" \

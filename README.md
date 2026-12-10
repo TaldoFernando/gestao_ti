@@ -4,7 +4,7 @@ Plataforma distribuída para várias prefeituras, com dados isolados por municí
 
 Projeto final de Engenharia de Sistemas Distribuídos 2026.1 (UFPB, Centro de Informática).
 
-> **Videocast:** _adicionar o link (YouTube não listado ou Google Drive)_
+> **Apresentação final:** 10 minutos, com demonstração do sistema funcionando, conforme orientação informada pela equipe em 10/12/2026. [Roteiro e checklist de entrega](docs/entrega-projeto3.md). O PDF anterior exige vídeo e contém durações divergentes; essa diferença está registrada no checklist.
 
 ## Funcionalidades
 
@@ -23,13 +23,17 @@ C4Context
   title Contexto — Gestão de TI e Chamados
   Person(cidadao, "Cidadão / Servidor", "Abre e acompanha chamados sem login")
   Person(tecnico, "Técnico de TI", "Atende chamados e gerencia o inventário")
+  Person(plataforma, "Administrador da plataforma", "Provisiona prefeituras e seus primeiros gestores")
   Person(responsavel, "Responsável do setor", "Consulta e imprime os equipamentos do setor")
   System(sistema, "Gestão de TI e Chamados", "Chamados e controle patrimonial de hardware")
   System_Ext(email, "Servidor de e-mail (SMTP)", "Mailpit em desenvolvimento")
   Rel(cidadao, sistema, "Abre e acompanha chamados", "HTTPS")
   Rel(tecnico, sistema, "Gerencia chamados e inventário", "HTTPS")
   Rel(responsavel, sistema, "Consulta e imprime relatório", "HTTPS")
-  Rel(sistema, email, "Envia notificações", "SMTP")
+  Rel(plataforma, sistema, "Provisiona prefeituras", "HTTPS")
+  System_Ext(whatsapp, "WhatsApp Cloud API", "Canal opcional configurável")
+  Rel(sistema, whatsapp, "Notificações opcionais", "HTTPS")
+  Rel(sistema, email, "Envia notificações e recuperação de senha", "SMTP")
   Rel(email, cidadao, "E-mail com protocolo e status")
 ```
 
@@ -44,11 +48,13 @@ C4Container
     Container(gateway, "API Gateway", "NestJS", "Login e JWT, regras por perfil, rate limit, proxy")
     ContainerDb(redis, "Redis", "Redis 7", "Janelas compartilhadas do rate limit")
     Container(tickets, "ticket-service", "NestJS + Prisma", "Chamados, anexos, histórico, outbox")
-    Container(assets, "asset-service", "NestJS + Prisma", "Setores, equipamentos, movimentações, usuários")
-    Container(worker, "notification-worker", "Node + amqplib + nodemailer", "Consome eventos e envia e-mails; retry e DLQ")
+    Container(assets, "asset-service", "NestJS + Prisma", "Prefeituras, inventário, usuários e outbox de recuperação de senha")
+    Container(worker, "notification-worker", "Node + amqplib + nodemailer", "Notificações por e-mail e WhatsApp opcional; retry e DLQ")
+    Container(prometheus, "Prometheus", "Prometheus", "Coleta métricas de serviços e filas")
+    Container(grafana, "Grafana", "Grafana", "Painel de requisições, latência, falhas e filas")
     ContainerQueue(rabbit, "RabbitMQ", "AMQP", "Exchange tickets; filas notifications, .retry e .dlq")
-    ContainerDb(dbt, "postgres-tickets", "PostgreSQL 16", "db_tickets")
-    ContainerDb(dba, "postgres-assets", "PostgreSQL 16", "db_assets")
+    ContainerDb(dbt, "postgres-tickets", "PostgreSQL 16", "Chamados e outbox, isolados por tenantId")
+    ContainerDb(dba, "postgres-assets", "PostgreSQL 16", "Inventário, contas e recuperação, isolados por prefeitura")
   }
   System_Ext(smtp, "SMTP", "Mailpit no dev")
   Rel(usuarios, web, "Usa", "HTTPS")
@@ -61,7 +67,16 @@ C4Container
   Rel(assets, dba, "Lê e grava", "SQL")
   Rel(tickets, rabbit, "Publica eventos do outbox (confirms)", "AMQP")
   Rel(rabbit, worker, "Entrega eventos", "AMQP")
+  System_Ext(meta, "WhatsApp Cloud API", "Canal opcional")
   Rel(worker, smtp, "Envia e-mail", "SMTP")
+  Rel(assets, smtp, "Recuperação de senha e aviso de alteração via outbox", "SMTP")
+  Rel(worker, meta, "Notificações quando habilitadas", "HTTPS")
+  Rel(prometheus, gateway, "Coleta métricas", "HTTP interno :9464")
+  Rel(prometheus, tickets, "Coleta métricas", "HTTP interno :9464")
+  Rel(prometheus, assets, "Coleta métricas", "HTTP interno :9464")
+  Rel(prometheus, worker, "Coleta métricas", "HTTP interno :9464")
+  Rel(prometheus, rabbit, "Coleta métricas de filas", "HTTP interno :15692")
+  Rel(grafana, prometheus, "Consulta séries", "HTTP")
 ```
 
 ### Padrões aplicados
@@ -104,6 +119,7 @@ Outras decisões: [stack TypeScript (0005)](docs/adr/0005-stack-typescript.md), 
    ```bash
    git clone https://github.com/TaldoFernando/gestao_ti.git
    cd gestao_ti
+   git switch feature/multi-prefeitura
    ```
 
 2. Crie o arquivo de configuração local a partir do exemplo:
@@ -205,8 +221,8 @@ Cada gestor é criado pelo administrador da plataforma.
 
 > **Importante:** escolha as credenciais do administrador da plataforma antes
 > da primeira inicialização. A senha não pode ser consultada pela aplicação;
-> mantenha-a em local seguro. Para contas municipais, guarde a senha definida
-> no cadastro ou use a troca de senha pelo próprio usuário.
+> mantenha-a em local seguro. Qualquer conta ativa pode usar **Esqueci minha senha**
+> na tela de login. O link é enviado ao e-mail cadastrado e dispensa intervenção do gestor.
 
 #### Preparar prefeituras para demonstração
 
@@ -265,7 +281,7 @@ docs/testes.md         plano e resultados de testes
 
 ## Testes
 
-Plano completo e resultados medidos em **[docs/testes.md](docs/testes.md)**. Resumo: 8 testes unitários, 45 verificações de integração e resiliência (também no CI) e teste de carga com **1.530 req/s, 0% de falhas e p95 abaixo de 60 ms**. A primeira rodada de carga revelou o esgotamento de portas no nginx (61% de 502), corrigido com keepalive.
+Plano, resultados e limites em **[docs/testes.md](docs/testes.md)**. A validação desta rodada executou **61 testes Jest**, checagem de tipos e builds dos quatro serviços e do front. Testes adicionais cobrem a recuperação de senha por e-mail, uso único concorrente, expiração e revogação de sessões. Os números de carga de 12/11/2026 são históricos; não representam automaticamente a versão multi-prefeitura. Os resultados atuais ficam registrados com ambiente e evidências em `docs/testes.md`.
 
 CI (GitHub Actions), em paralelo depois dos builds:
 - **backend / web:** checagem de tipos, regra das migrações, testes unitários e build;
@@ -276,13 +292,14 @@ CI (GitHub Actions), em paralelo depois dos builds:
 
 ## Equipe e responsabilidades
 
-| Integrante | Responsabilidade |
+| Integrante | Contribuições verificáveis no histórico Git |
 |---|---|
-| _preencher_ | Infraestrutura / DevOps: Docker Compose, CI, gateway |
-| _preencher_ | ticket-service: abertura pública e anexos |
-| _preencher_ | Painel dos técnicos e notificações (outbox, worker) |
-| _preencher_ | asset-service: inventário, movimentações, escopo do responsável |
-| _preencher_ | Front-end do inventário, relatórios, testes e documentação |
+| Gabriel Dantas de Sousa | Base fullstack, inventário, chamados, interface e documentação arquitetural |
+| Samuel Alves | Gestão de usuários, perfil, Redis/réplicas, multi-prefeitura e ajustes de integração |
+| João Vitor Beltrão | PDF, vínculo chamado–equipamento, Playwright, observabilidade e deploy |
+| Fernando d’Ávila | Sessão segura, CSRF, DLQ, WhatsApp, importação CSV e recuperação de senha |
+
+A tabela descreve evidências do Git, não uma atribuição retroativa de autoria. Confirmar a composição oficial da equipe: o PDF anexado prevê cinco integrantes, enquanto o histórico identifica quatro pessoas. Nomes/e-mails alternativos do mesmo integrante não contam como novas pessoas.
 
 ## Ferramentas de IA utilizadas
 
@@ -333,3 +350,45 @@ O Claude (modelo Claude Opus 5.5, Anthropic) foi usado, a pedido de JVBeltrao, n
 Veja [sessão, DLQ, WhatsApp e importação de patrimônio](docs/operacao-issues.md) para
 configuração, exemplos e limitações. As etapas que dependem da equipe, do Setor de TI
 e do professor estão em [pendências da equipe](docs/pendencias-equipe.md).
+
+## Recuperação de senha sem intervenção do gestor
+
+Em `/login`, selecione **Esqueci minha senha**. A aplicação envia um link de uso
+único, válido por 30 minutos, ao e-mail cadastrado. Depois da alteração, entre
+normalmente com a nova senha; todas as sessões antigas são invalidadas. Contas e
+prefeituras inativas não recebem acesso por esse fluxo.
+
+A chamada pública para solicitar a recuperação é:
+
+```sh
+curl -X POST http://localhost:8080/api/auth/forgot-password \
+  -H 'Content-Type: application/json' \
+  -H 'X-Requested-With: gestao-ti' \
+  -d '{"email":"usuario@exemplo.com"}'
+```
+
+A resposta é sempre genérica para contas existentes/inexistentes. A segunda chamada,
+`POST /api/auth/reset-password`, recebe `{ "token": "...", "password": "..." }`.
+O front lê o token do fragmento do link e o remove da barra de endereço.
+
+No Docker local, abra o Mailpit em `http://localhost:8025` para receber o link.
+Para enviar a caixas reais, configure uma vez `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` e a origem HTTPS em
+`PUBLIC_URL`. Não é necessário configurar uma API paga de terceiros: qualquer SMTP
+compatível pode ser utilizado. Nunca use Mailpit como entrega de e-mail em produção.
+
+O asset-service entrega pela outbox própria, com três tentativas e intervalo de
+10 segundos. Veja [ADR 0010](docs/adr/0010-recuperacao-senha.md) para expiração,
+proteção dos tokens e limitações. [Checklist do Projeto 3 e roteiro de 10 minutos](docs/entrega-projeto3.md).
+
+### Uso de IA nesta entrega final
+
+O Codex recebeu o código da `feature/multi-prefeitura`, o PDF do enunciado e a
+instrução de implementar recuperação de senha e conferir a entrega. Atuou na API,
+interface, testes, documentação e execução das verificações. A orientação posterior
+da equipe definiu apresentação de 10 minutos com demonstração funcional. A validação
+revelou scripts ainda dependentes de dados legados e documentação contraditória,
+ajustados nesta rodada. Foram descartados o retorno do token na API e a dependência
+de intervenção do gestor. O uso de SMTP existente evita contratar um provedor sem
+necessidade. Este é um relato factual da assistência; não substitui a avaliação
+pessoal de cada integrante sobre as ferramentas que utilizou.

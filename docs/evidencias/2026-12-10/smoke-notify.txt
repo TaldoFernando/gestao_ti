@@ -1,0 +1,10 @@
+ok   e-mail de abertura chega (JAC-7V6P-XBWS)
+ok   chamado abre com o RabbitMQ parado (JAC-FEK9-GA4E)
+ok   nenhum e-mail enquanto o broker está fora
+ok   e-mail sai quando o broker volta (outbox)
+ok   após 3 falhas a mensagem vai para a DLQ
+ok   retry registrado no log do worker
+ok   chamado abre com o inventário parado (JAC-265U-GHX6)
+ok   gateway responde 503 para o inventário em vez de cair
+ok   prefeitura não identificável é recusada com segurança
+ok   inventário volta sozinho

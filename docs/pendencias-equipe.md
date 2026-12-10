@@ -24,8 +24,7 @@ descritos em `docs/operacao-issues.md`; a importação real ainda não foi execu
 
 1. O Projeto 02 previa Python/FastAPI. A implementação passou a TypeScript/Nest,
    conforme ADR 0005. Essa alteração é aceita para a entrega?
-2. Qual duração deve prevalecer para o videocast: 12–15 minutos (seção 1.2) ou
-   15–30 minutos (checklist da seção 7)?
+2. A equipe informou apresentação de 10 minutos com demonstração em 10/12/2026. Confirmar se a orientação atual substitui as durações conflitantes e a exigência de vídeo da versão antiga do PDF.
 3. O enunciado pede cinco integrantes e o Projeto 02 lista quatro. Como proceder?
 
 Registrar aqui a resposta, data e canal da confirmação antes de concluir a issue.
@@ -33,7 +32,7 @@ Registrar aqui a resposta, data e canal da confirmação antes de concluir a iss
 
 ## #9 — README e apresentação
 
-- Receber o link publicado do videocast para substituir o marcador no topo do README.
+- Executar e ensaiar a apresentação de 10 minutos com demonstração. Receber o link do vídeo apenas se ainda exigido na orientação atual.
 - Confirmar os nomes e a divisão efetiva de responsabilidades na tabela da equipe.
 - Cada integrante revisar e acrescentar seu relato de uso de IA, inclusive avaliação
   própria. O registro de assistência do Codex foi incluído, mas não substitui esses relatos.
@@ -63,3 +62,5 @@ Auditoria da base `refactor/fullstack` em 23/11/2026 (commit
 Beltrão e um de Fernando d’Ávila. Isso comprova presença dos quatro nomes no
 histórico, mas não a conclusão das contribuições individuais e revisões exigidas.
 A equipe ainda precisa confirmar sua composição com o professor (#21).
+
+A conferência atual, com evidências e roteiro, está em `docs/entrega-projeto3.md`. As contagens históricas acima não substituem o histórico atualizado da branch.

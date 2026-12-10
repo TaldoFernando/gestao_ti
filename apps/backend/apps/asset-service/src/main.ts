@@ -7,6 +7,7 @@ import { BaseExceptionFilter, NestFactory } from '@nestjs/core';
 import { HealthController, httpMetrics, startMetricsServer } from '@app/common';
 import { Prisma } from '.prisma/asset';
 import { db } from './db';
+import { PasswordRecoveryController, startPasswordMailDelivery } from './password-recovery';
 import { UsersController } from './users';
 import { CreateEquipmentDto, CreateSectorDto, UpdateEquipmentDto, UpdateSectorDto } from './dto';
 import { seed } from './seed';
@@ -223,7 +224,7 @@ async function assertParentIsRoot(parentId: string | null | undefined, tenantId:
   if (parent.parentId) throw new BadRequestException('Locais só podem ser vinculados a um setor principal.');
 }
 
-@Module({ controllers: [HealthController, SectorsController, EquipmentController, UsersController, TenantsController] })
+@Module({ controllers: [HealthController, SectorsController, EquipmentController, UsersController, TenantsController, PasswordRecoveryController] })
 export class AppModule {}
 
 export async function createApp() {
@@ -239,6 +240,10 @@ async function bootstrap() {
   await seed(db);
   startMetricsServer();
   const app = await createApp();
+  app.enableShutdownHooks();
+  const stopMail = startPasswordMailDelivery(db);
+  process.once('SIGTERM', stopMail);
+  process.once('SIGINT', stopMail);
   await app.listen(process.env.PORT ?? 3000);
 }
 if (require.main === module) bootstrap();

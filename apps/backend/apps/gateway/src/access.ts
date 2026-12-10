@@ -1,6 +1,7 @@
 export type Role = 'PLATFORM_ADMIN' | 'TECNICO' | 'RESPONSAVEL';
 export type User = {
   sub: string;
+  authVersion?: number;
   role: Role;
   sectorId: string | null;
   tenantId: string | null;
@@ -11,6 +12,7 @@ export type User = {
 
 const PUBLIC: [string, RegExp][] = [
   ['POST', /^\/api\/auth\/login$/],
+  ['POST', /^\/api\/auth\/(forgot-password|reset-password)$/],
   ['GET', /^\/api\/tenants\/public(?:\/[\w-]+)?$/],
   ['POST', /^\/api\/tickets$/],                    // cidadão abre chamado sem login
   ['GET', /^\/api\/tickets\/protocol\/[\w-]+$/],   // cidadão acompanha pelo protocolo
@@ -56,7 +58,7 @@ export function authorize(method: string, path: string, user: User | null): 401 
 // Janela fixa por IP e grupo de rota. O contador é fornecido por Redis para que
 // todas as réplicas do gateway compartilhem o mesmo limite.
 const LIMITS: [RegExp, number][] = [
-  [/^POST \/api\/auth\/login$/, 5],
+  [/^POST \/api\/auth\/(login|forgot-password|reset-password)$/, 5],
   [/^POST \/api\/tickets$/, 10],
   [/./, 300],
 ];

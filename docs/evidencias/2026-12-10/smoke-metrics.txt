@@ -1,0 +1,12 @@
+ok   Prometheus coleta todos os serviços e suas réplicas
+ok   gateway conta as requisições por rota
+ok   o asset-service também (a chamada passou do gateway para ele)
+ok   latência medida no histograma
+ok   tamanho das 3 filas: principal, retry e DLQ
+ok   worker conta as notificações processadas
+ok   healthcheck do Docker fica fora das métricas
+ok   métricas não ficam públicas pelo gateway
+ok   Grafana no ar
+ok   Grafana conversa com o Prometheus
+ok   painel provisionado com os 12 gráficos
+ok   painel abre sem login (só leitura)

@@ -1,0 +1,10 @@
+ok   primeiro deploy sobe na cor azul
+ok   prefeitura e gestor de testes preparados
+ok   v2 sobe na cor verde e o tráfego muda para ela
+ok   gateway verde roda a imagem v2
+ok   quem estava logado continua logado depois da troca
+ok   rollback volta para a azul com a v1
+     1604 requisições durante os deploys, 0 com erro
+ok   tráfego contínuo durante as trocas
+ok   nenhuma requisição falhou (zero downtime)
+ok   só a cor ativa fica no ar
