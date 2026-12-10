@@ -1,6 +1,6 @@
 import { phoneNumber, sendWhatsApp } from './whatsapp';
 import { deliver } from './delivery';
-const event = { type: 'ticket.created' as const, protocol: 'JAC-TEST-TEST', title: 'Teste', email: 'x@y.com', requesterName: 'Pessoa', whatsapp: '(83) 99999-0000' };
+const event = { tenantId: 'tenant-1', tenantSlug: 'jacarau', tenantName: 'Jacaraú', type: 'ticket.created' as const, protocol: 'JAC-TEST-TEST', title: 'Teste', email: 'x@y.com', requesterName: 'Pessoa', whatsapp: '(83) 99999-0000' };
 afterEach(() => { for (const key of ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_TEMPLATE', 'WHATSAPP_API_VERSION']) delete process.env[key]; });
 it('normaliza DDD brasileiro e mantém número internacional', () => {
   expect(phoneNumber('(83) 99999-0000')).toBe('5583999990000');

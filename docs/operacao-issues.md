@@ -92,10 +92,11 @@ tipo, um nome desconhecido gera erro. Nomes ambíguos também geram erro.
 ```sh
 cd apps/backend
 # DATABASE_URL deve apontar para o banco de patrimônio com migrações aplicadas.
+# ASSET_TENANT_SLUG deve ser o slug da prefeitura, por exemplo: jacarau.
 # Simulação: transações são revertidas, nada é gravado.
-npm run import:assets -- ../../docs/importacao-patrimonio.csv
+ASSET_TENANT_SLUG=jacarau npm run import:assets -- ../../docs/importacao-patrimonio.csv
 # Confira o relatório; então aplique o arquivo real:
-npm run import:assets -- /caminho/patrimonio.csv --apply
+ASSET_TENANT_SLUG=jacarau npm run import:assets -- /caminho/patrimonio.csv --apply
 ```
 
 Na imagem Docker de produção (sem dependências de desenvolvimento), use o CLI compilado:
@@ -103,7 +104,7 @@ Na imagem Docker de produção (sem dependências de desenvolvimento), use o CLI
 ```sh
 # Copie o CSV para o container; o DATABASE_URL já está configurado no serviço.
 docker compose cp /caminho/patrimonio.csv asset-service:/tmp/patrimonio.csv
-docker compose exec asset-service node dist/apps/asset-service/src/import-cli.js /tmp/patrimonio.csv
+docker compose exec -e ASSET_TENANT_SLUG=jacarau asset-service node dist/apps/asset-service/src/import-cli.js /tmp/patrimonio.csv
 # Depois de revisar a simulação, repita com --apply.
 ```
 

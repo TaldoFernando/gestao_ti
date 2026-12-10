@@ -10,6 +10,7 @@ export const RETRY_QUEUE = 'notifications.retry';
 export const DLQ = 'notifications.dlq';
 export const MAX_ATTEMPTS = 3;
 export const RETRY_DELAY_MS = 10_000;
+export const LEGACY_TENANT_ID = '00000000-0000-4000-8000-000000000001';
 
 export async function assertTopology(ch: Channel) {
   await ch.assertExchange(EXCHANGE, 'topic', { durable: true });
@@ -23,7 +24,7 @@ export async function assertTopology(ch: Channel) {
   await ch.assertQueue(DLQ, { durable: true });
 }
 
-export type TicketEvent = { whatsapp?: string } & (
+export type TicketEvent = { tenantId: string; tenantSlug: string; tenantName: string; whatsapp?: string } & (
   | { type: 'ticket.created'; protocol: string; title: string; email: string; requesterName: string }
   | { type: 'ticket.status_changed'; protocol: string; title: string; email: string; requesterName: string; status: string }
   | { type: 'ticket.replied'; protocol: string; title: string; email: string; requesterName: string; message: string });

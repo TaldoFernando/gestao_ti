@@ -7,7 +7,7 @@ type Tx = Prisma.TransactionClient;
 
 /** Grava o evento na transação do chamado. Nunca publica direto: quem publica é o loop abaixo. */
 export function enqueue(tx: Tx, event: TicketEvent) {
-  return tx.outbox.create({ data: { type: event.type, payload: event } });
+  return tx.outbox.create({ data: { tenantId: event.tenantId, type: event.type, payload: event } });
 }
 
 const log = new Logger('Outbox');
@@ -42,8 +42,8 @@ export function startOutboxPublisher(db: PrismaClient, url = process.env.RABBITM
   async function tick() {
     const c = await channel();
     const count = await db.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<{ id: string; type: string; payload: TicketEvent }[]>`
-        SELECT "id", "type", "payload"
+      const rows = await tx.$queryRaw<{ id: string; tenantId: string; type: string; payload: TicketEvent }[]>`
+        SELECT "id", "tenantId", "type", "payload"
         FROM "Outbox"
         WHERE "publishedAt" IS NULL
         ORDER BY "createdAt" ASC
@@ -57,6 +57,7 @@ export function startOutboxPublisher(db: PrismaClient, url = process.env.RABBITM
           persistent: true,
           messageId: row.id,
           contentType: 'application/json',
+          headers: { tenantId: row.tenantId },
         });
       }
       await c.waitForConfirms();

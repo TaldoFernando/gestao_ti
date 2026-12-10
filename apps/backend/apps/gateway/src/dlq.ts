@@ -1,7 +1,7 @@
 import { connect, type GetMessage } from 'amqplib';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
-import { DLQ, QUEUE, assertTopology } from '@app/common';
+import { DLQ, LEGACY_TENANT_ID, QUEUE, assertTopology } from '@app/common';
 
 const idOf = (m: GetMessage) => createHash('sha256').update(m.content).update(JSON.stringify(m.properties)).digest('hex');
 
@@ -9,6 +9,8 @@ const idOf = (m: GetMessage) => createHash('sha256').update(m.content).update(JS
 // a leitura para não ler a mesma repetidamente; fechar o canal devolve as não confirmadas.
 export async function deadLetters(req: Request, res: Response) {
   if (!['GET', 'POST', 'DELETE'].includes(req.method)) return res.status(405).end();
+  const tenantId = req.headers['x-tenant-id'];
+  if (typeof tenantId !== 'string' || !tenantId) return res.status(401).json({ message: 'Prefeitura não identificada.' });
   const id = req.path.split('/')[4];
   if (req.method !== 'GET' && !/^[a-f0-9]{64}$/.test(id ?? '')) return res.status(400).json({ message: 'Identificador inválido.' });
   let conn;
@@ -22,6 +24,7 @@ export async function deadLetters(req: Request, res: Response) {
     for (let i = 0; i < Math.min(info.messageCount, 100); i++) {
       const msg = await ch.get(DLQ, { noAck: false });
       if (!msg) break;
+      if ((msg.properties.headers?.tenantId ?? LEGACY_TENANT_ID) !== tenantId) continue;
       const key = idOf(msg);
       if (req.method === 'GET') {
         let event: Record<string, unknown> = {};
@@ -41,7 +44,7 @@ export async function deadLetters(req: Request, res: Response) {
       }
     }
     await ch.close();
-    return req.method === 'GET' ? res.json({ items, total: info.messageCount, limit: 100 }) : res.status(404).json({ message: 'Mensagem não encontrada nas primeiras 100 entradas. Atualize a lista.' });
+    return req.method === 'GET' ? res.json({ items, total: items.length, limit: 100 }) : res.status(404).json({ message: 'Mensagem não encontrada nas primeiras 100 entradas. Atualize a lista.' });
   } catch {
     return res.status(503).json({ message: 'Fila temporariamente indisponível.' });
   } finally {

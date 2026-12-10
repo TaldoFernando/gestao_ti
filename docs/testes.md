@@ -63,6 +63,8 @@ Cenários: abertura de chamado (até 20 por segundo), 30 usuários consultando p
 ```bash
 cp .env.example .env
 docker compose up -d --build --wait
+# Entre como administrador da plataforma, cadastre uma prefeitura e seu gestor.
+# Configure no .env: TENANT_SLUG, ASSET_TENANT_SLUG, ADMIN_EMAIL e ADMIN_PASSWORD para essa prefeitura.
 ./scripts/smoke-assets.sh && ./scripts/smoke-tickets.sh && ./scripts/smoke-scope.sh
 ./scripts/smoke-notify.sh          # para e religa containers
 bash scripts/smoke-metrics.sh      # Prometheus e Grafana
@@ -78,6 +80,11 @@ set -a; . ./.env; set +a
 docker run --rm -i --network gestao_ti_default -e ADMIN_EMAIL -e ADMIN_PASSWORD grafana/k6:0.54.0 run - < load/k6.js
 docker compose up -d gateway       # religa o limitador
 ```
+
+O smoke de chamados públicos e o de métricas também precisam de `TENANT_SLUG`.
+Os testes Playwright provisionam `e2e-prefeitura` automaticamente; se os valores
+do administrador da plataforma no `.env` forem alterados, exporte
+`PLATFORM_ADMIN_EMAIL` e `PLATFORM_ADMIN_PASSWORD` ao executar o Playwright.
 
 O limite de login (5/min por IP) vale para os scripts também. Entre rodadas seguidas, espere 1 minuto ou limpe os contadores com `docker compose exec redis redis-cli FLUSHDB` (somente em ambiente local de teste).
 

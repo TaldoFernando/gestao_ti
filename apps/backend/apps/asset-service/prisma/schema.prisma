@@ -14,43 +14,68 @@ enum Ownership {
   ALUGADO
 }
 
+enum Role {
+  PLATFORM_ADMIN
+  TECNICO
+  RESPONSAVEL
+}
+
+model Tenant {
+  id        String      @id @default(uuid())
+  name      String
+  slug      String      @unique
+  active    Boolean     @default(true)
+  createdAt DateTime    @default(now())
+  sectors   Sector[]
+  equipment Equipment[]
+  users     User[]
+  movements Movement[]
+}
+
 // Setor principal (parentId nulo) ou local vinculado a ele (escola, UBS...).
 model Sector {
   id          String      @id @default(uuid())
+  tenantId    String
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   name        String
   type        String
   description String      @default("")
   parentId    String?
   // Restrict: não exclui setor principal com locais vinculados (regra do protótipo).
-  parent      Sector?     @relation("SectorTree", fields: [parentId], references: [id], onDelete: Restrict)
+  parent      Sector?     @relation("SectorTree", fields: [tenantId, parentId], references: [tenantId, id], onDelete: Restrict)
   children    Sector[]    @relation("SectorTree")
   equipment   Equipment[]
   users       User[]
   createdAt   DateTime    @default(now())
+
+  @@unique([tenantId, id])
+  @@index([tenantId, name])
 }
 
 model Equipment {
   id        String    @id @default(uuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   name      String
   type      String
-  assetTag  String?   @unique
+  assetTag  String?
   serial    String?
   ownership Ownership @default(PROPRIO)
   sectorId  String?
-  // SetNull: equipamento de setor excluído fica "sem local definido".
-  sector    Sector?   @relation(fields: [sectorId], references: [id], onDelete: SetNull)
+  sector    Sector?   @relation(fields: [tenantId, sectorId], references: [tenantId, id], onDelete: Restrict)
   movements Movement[]
   createdAt DateTime  @default(now())
-}
 
-enum Role {
-  TECNICO
-  RESPONSAVEL
+  @@unique([tenantId, id])
+  @@unique([tenantId, assetTag])
+  @@index([tenantId, name])
 }
 
 // Fica no asset-service para não criar um serviço só de auth (ver plano, seção 5).
 model User {
   id           String   @id @default(uuid())
+  tenantId     String?
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   name         String
   email        String   @unique
   passwordHash String
@@ -58,20 +83,26 @@ model User {
   role         Role
   // Responsável enxerga só o próprio setor (etapa 7).
   sectorId     String?
-  sector       Sector?  @relation(fields: [sectorId], references: [id], onDelete: SetNull)
+  sector       Sector?  @relation(fields: [tenantId, sectorId], references: [tenantId, id], onDelete: Restrict)
   createdAt    DateTime @default(now())
+
+  @@unique([tenantId, id])
+  @@index([tenantId, name])
 }
 
 // Histórico de mudança de local. Os nomes ficam copiados: o registro continua legível
 // mesmo se o setor for renomeado ou excluído depois.
 model Movement {
   id          String    @id @default(uuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   equipmentId String
-  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  equipment   Equipment @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Cascade)
   fromName    String?
   toName      String?
   byName      String
   at          DateTime  @default(now())
 
+  @@index([tenantId, equipmentId, at])
   @@index([equipmentId, at])
 }

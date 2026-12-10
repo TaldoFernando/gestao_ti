@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 B=${BASE_URL:-http://localhost:8080/api}
+TENANT_SLUG=${TENANT_SLUG:?Defina TENANT_SLUG com o identificador da prefeitura}
 # Proteção CSRF: cabeçalho não simples também em chamadas multipart públicas.
 curl() { command curl -H 'X-Requested-With: gestao-ti' "$@"; }
 login_cookie() {
@@ -46,7 +47,7 @@ expect "$(r -o /dev/null -w '%{http_code}' $B/sectors/$ESCOLA)" 200 "responsáve
 expect "$(r -o /dev/null -w '%{http_code}' $B/sectors/$SAUDE)" 404 "responsável não abre setor alheio por id"
 expect "$(c $B/sectors | j "o.some(s=>s.id==='$SAUDE')")" true "técnico continua vendo todos os setores"
 expect "$(c -o /dev/null -w '%{http_code}' $B/sectors/$SAUDE)" 200 "técnico abre qualquer setor"
-expect "$(curl $B/sectors | j "o.some(s=>s.id==='$SAUDE')")" true "formulário público continua vendo todos os setores"
+expect "$(curl -H "x-tenant-slug: $TENANT_SLUG" "$B/sectors" | j "o.some(s=>s.id==='$SAUDE')")" true "formulário público continua vendo todos os setores"
 expect "$(r $B/equipment | j "o.map(e=>e.id).sort().join()")" "$(printf '%s\n' $E1 $E2 | sort | paste -sd, -)" "responsável vê exatamente a secretaria e a escola vinculada"
 expect "$(r -o /dev/null -w '%{http_code}' $B/equipment/$ALHEIO)" 404 "equipamento de outro setor não abre por id"
 expect "$(r -o /dev/null -w '%{http_code}' $B/equipment/$ALHEIO/movements)" 404 "nem o histórico dele"

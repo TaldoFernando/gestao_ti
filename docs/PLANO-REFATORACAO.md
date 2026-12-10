@@ -84,7 +84,7 @@ Relatório: página HTML com `@media print` e `window.print()`. Sem lib de PDF.
 Tokens no `tailwind.config`: menu `#111`, fundo branco, destaque `#e6b800` só no botão principal, fontes Outfit + DM Mono (números, patrimônio, série, protocolo).
 
 Telas:
-- `/abrir-chamado` e `/acompanhar` — públicas
+- `/p/:slug/abrir-chamado` e `/p/:slug/acompanhar` — públicas e vinculadas à prefeitura
 - `/login`
 - `/painel` — visão geral (números grandes + resumo por setor)
 - `/chamados` e `/chamados/:id` — fila, filtros em pílulas por status, histórico

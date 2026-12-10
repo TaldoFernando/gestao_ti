@@ -34,7 +34,7 @@ start_color() {
   # shellcheck disable=SC2046
   dc up -d --wait --wait-timeout 300 $(services "$color")
   dc exec -T "web-$color" wget -qO- http://127.0.0.1/api/health > /dev/null
-  dc exec -T "web-$color" wget -qO- http://127.0.0.1/api/sectors > /dev/null # passa pelo gateway e chega no asset-service
+  dc exec -T "web-$color" wget -qO- http://127.0.0.1/api/tenants/public > /dev/null # passa pelo gateway e chega no asset-service
   log "$color saudável"
 }
 

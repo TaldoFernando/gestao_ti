@@ -1,6 +1,6 @@
 # Gestão de TI e Chamados — Plataforma para Prefeituras
 
-Sistema distribuído para o Setor de TI da Prefeitura: o **cidadão ou servidor abre chamados de suporte sem login**, os **técnicos** atendem a fila e controlam o **inventário de equipamentos** por setor, e o **responsável de cada setor** consulta e imprime a relação de equipamentos sob sua guarda. Substitui a planilha de patrimônio e o atendimento informal.
+Plataforma distribuída para várias prefeituras, com dados isolados por município. Em cada prefeitura, o **cidadão ou servidor abre chamados sem login**, os **técnicos** atendem a fila e controlam o inventário por setor, e o **responsável de cada setor** consulta e imprime os equipamentos sob sua guarda.
 
 Projeto final de Engenharia de Sistemas Distribuídos 2026.1 (UFPB, Centro de Informática).
 
@@ -39,7 +39,7 @@ C4Context
 C4Container
   title Containers — Gestão de TI e Chamados
   Person(usuarios, "Usuários", "Cidadãos, técnicos e responsáveis")
-  System_Boundary(s, "Sistema da Prefeitura") {
+  System_Boundary(s, "Plataforma compartilhada") {
     Container(web, "Web", "React + TypeScript + Tailwind, servido por nginx", "Telas públicas e área logada; proxy /api com keepalive")
     Container(gateway, "API Gateway", "NestJS", "Login e JWT, regras por perfil, rate limit, proxy")
     ContainerDb(redis, "Redis", "Redis 7", "Janelas compartilhadas do rate limit")
@@ -79,7 +79,7 @@ C4Container
 
 Áreas cobertas: **segurança** (JWT, perfis, rate limit, cabeçalhos forjados descartados, protocolo não enumerável, segredos em `.env`), **confiabilidade** (outbox, retry, DLQ, isolamento), **desempenho** (teste de carga, keepalive), **observabilidade** (Prometheus e Grafana) e **deployment** (Docker Compose, CI, imagens no GHCR, blue-green com rollback).
 
-Outras decisões: [stack TypeScript (0005)](docs/adr/0005-stack-typescript.md), [privacidade do chamado público (0006)](docs/adr/0006-privacidade-chamado-publico.md), [escopo do responsável (0007)](docs/adr/0007-escopo-responsavel.md).
+Outras decisões: [stack TypeScript (0005)](docs/adr/0005-stack-typescript.md), [privacidade do chamado público (0006)](docs/adr/0006-privacidade-chamado-publico.md), [escopo do responsável (0007)](docs/adr/0007-escopo-responsavel.md), [multi-tenancy (0009)](docs/adr/0009-multi-tenancy.md).
 
 ### Trade-offs principais
 
@@ -106,37 +106,45 @@ Outras decisões: [stack TypeScript (0005)](docs/adr/0005-stack-typescript.md), 
    cd gestao_ti
    ```
 
-2. Se quiser testar esta versão específica, selecione a branch `fullstack_sam`:
-
-   ```bash
-   git switch fullstack_sam
-   ```
-
-3. Crie o arquivo de configuração local a partir do exemplo:
+2. Crie o arquivo de configuração local a partir do exemplo:
 
    ```bash
    cp .env.example .env
    ```
 
-4. Abra o arquivo `.env` e troque, no mínimo, `POSTGRES_PASSWORD`,
-   `RABBITMQ_DEFAULT_PASS`, `JWT_SECRET` e `ADMIN_PASSWORD`. Esses valores são
-   usados pelos bancos, pelo RabbitMQ e pelo usuário administrador inicial.
+3. Abra `.env` e troque todos os valores de exemplo, especialmente
+   `POSTGRES_PASSWORD`, `RABBITMQ_DEFAULT_PASS`, `JWT_SECRET`,
+   `PLATFORM_ADMIN_PASSWORD` e `GRAFANA_ADMIN_PASSWORD`. Defina um e-mail
+   exclusivo para `PLATFORM_ADMIN_EMAIL`. O arquivo `.env` é local: não o
+   versione nem compartilhe as senhas.
 
-5. Suba todos os serviços e aguarde os healthchecks:
+4. Suba todos os serviços e aguarde os healthchecks:
 
    ```bash
    docker compose up -d --build --wait
    ```
 
-6. Confirme que os containers estão saudáveis:
+5. Confirme que os containers estão saudáveis:
 
    ```bash
    docker compose ps
    ```
 
-7. Acesse o sistema em <http://localhost:8080> e entre com `ADMIN_EMAIL` e
-   `ADMIN_PASSWORD` definidos no `.env`. O formulário público fica em
-   <http://localhost:8080/abrir-chamado>.
+6. Acesse <http://localhost:8080> e entre com o administrador da plataforma:
+   use o e-mail de `PLATFORM_ADMIN_EMAIL` e a senha de
+   `PLATFORM_ADMIN_PASSWORD`, ambos definidos no `.env`. No painel
+   **Prefeituras**, cadastre cada município, o identificador (slug) e o primeiro
+   gestor municipal. A senha desse gestor é definida no cadastro. Gestores
+   municipais usam a mesma tela de login, com o e-mail e a senha próprios.
+7. O portal público da prefeitura fica em
+   <http://localhost:8080/p/SEU-SLUG/abrir-chamado>; a lista de portais está em
+   <http://localhost:8080/prefeituras>. Cada prefeitura começa sem setores,
+   equipamentos ou chamados de exemplo.
+
+> **Atualização de uma instalação anterior:** configure `PLATFORM_ADMIN_EMAIL` e
+> `PLATFORM_ADMIN_PASSWORD` com credenciais novas e exclusivas antes de iniciar
+> a versão multi-prefeitura. Os dados existentes são mantidos e vinculados ao
+> tenant legado `jacarau`.
 
 Para parar os serviços, preservando os dados:
 
@@ -145,7 +153,7 @@ docker compose down
 ```
 
 Para parar os serviços e apagar bancos, uploads e demais volumes locais,
-começando novamente com os dados de exemplo:
+começando novamente com uma instalação vazia:
 
 ```bash
 docker compose down -v
@@ -156,14 +164,57 @@ docker compose down -v
 
 | Endereço | O quê |
 |---|---|
-| http://localhost:8080 | sistema (login com `ADMIN_EMAIL` / `ADMIN_PASSWORD` do `.env`) |
-| http://localhost:8080/abrir-chamado | formulário público |
+| http://localhost:8080 | login de gestores municipais e administrador da plataforma |
+| http://localhost:8080/plataforma/prefeituras | cadastro de prefeituras (administrador da plataforma) |
+| http://localhost:8080/prefeituras | diretório de portais públicos |
 | http://localhost:8025 | Mailpit: e-mails enviados |
-| http://localhost:15672 | painel do RabbitMQ (usuário e senha do `.env`) |
-| http://localhost:3001 | Grafana: painel "Gestão de TI — visão geral" (leitura sem login; admin com `GRAFANA_ADMIN_PASSWORD`) |
+| http://localhost:15672 | RabbitMQ Management |
+| http://localhost:3001 | Grafana: painel "Gestão de TI — visão geral" |
 | http://localhost:9090 | Prometheus: métricas brutas e alvos coletados |
 
-O banco começa com os setores e equipamentos de exemplo do protótipo. Para zerar tudo: `docker compose down -v`.
+#### Logins dos painéis
+
+As credenciais são definidas localmente no `.env`; os valores de
+[`.env.example`](.env.example) são apenas exemplos e devem ser substituídos.
+O README não contém senhas reais para evitar expô-las no repositório.
+
+| Painel/conta | Login | Senha |
+|---|---|---|
+| Aplicação — administrador da plataforma | Valor de `PLATFORM_ADMIN_EMAIL` | Valor de `PLATFORM_ADMIN_PASSWORD` |
+| Aplicação — gestor municipal | E-mail informado ao cadastrar o gestor | Senha definida no mesmo cadastro |
+| Grafana | `admin` | Valor de `GRAFANA_ADMIN_PASSWORD` |
+| RabbitMQ Management | Valor de `RABBITMQ_DEFAULT_USER` | Valor de `RABBITMQ_DEFAULT_PASS` |
+| Mailpit | Não exige login | Não exige senha |
+| Prometheus | Não exige login | Não exige senha |
+
+O Grafana permite leitura anônima localmente; a conta `admin` é necessária para
+editar configurações. Mailpit e Prometheus são ferramentas locais de
+desenvolvimento. Os valores `ADMIN_EMAIL` e `ADMIN_PASSWORD` do `.env.example`
+são sugestões para o primeiro gestor, não criam uma conta automaticamente.
+Cada gestor é criado pelo administrador da plataforma.
+
+> **Importante:** escolha as credenciais do administrador da plataforma antes
+> da primeira inicialização. A senha não pode ser consultada pela aplicação;
+> mantenha-a em local seguro. Para contas municipais, guarde a senha definida
+> no cadastro ou use a troca de senha pelo próprio usuário.
+
+#### Contas da demonstração local
+
+Estas contas foram criadas na instância isolada de demonstração, acessível em
+<http://localhost:8081>. São contas de teste com dados fictícios e permissão de
+técnico; não use em produção.
+
+| Prefeitura | E-mail | Senha |
+|---|---|---|
+| Prefeitura Teste Norte | `gestor.norte@example.test` | `GestorNorte-Teste-2026!` |
+| Prefeitura Teste Sul | `gestor.sul@example.test` | `GestorSul-Teste-2026!` |
+
+Elas existem somente no banco Docker dessa demonstração; uma instalação nova
+iniciada com `docker compose up` não as cria. Os dados permanecem após parar os
+containers, desde que os volumes sejam preservados; `docker compose down -v`
+remove as contas e os dados de teste.
+
+Cada prefeitura começa com dados próprios vazios. Para apagar todas as prefeituras e recomeçar: `docker compose down -v`.
 
 ### Desenvolvimento
 

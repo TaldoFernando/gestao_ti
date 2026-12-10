@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 B=${BASE_URL:-http://localhost:8080/api}
+TENANT_SLUG=${TENANT_SLUG:?Defina TENANT_SLUG com o identificador da prefeitura}
 P=${PROMETHEUS_URL:-http://localhost:9090}
 G=${GRAFANA_URL:-http://localhost:3001}
 j() { node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const o=JSON.parse(s||'null');console.log($1)})"; }
@@ -23,7 +24,7 @@ for service in gateway ticket-service asset-service notification-worker rabbitmq
 done
 
 # Tráfego pelo gateway numa rota pública.
-for _ in $(seq 1 10); do curl -s -o /dev/null -H 'X-Requested-With: gestao-ti' "$B/sectors"; done
+for _ in $(seq 1 10); do curl -s -o /dev/null -H 'X-Requested-With: gestao-ti' -H "x-tenant-slug: $TENANT_SLUG" "$B/sectors"; done
 
 eventually "curl -s $P/api/v1/targets | j \"o.data.activeTargets.filter(t=>t.health==='up').length\"" "$target_count" "Prometheus coleta todos os serviços e suas réplicas"
 eventually "q 'sum(http_requests_total{service=\"gateway\",route=\"/api/sectors\"}) >= bool 10'" 1 "gateway conta as requisições por rota"

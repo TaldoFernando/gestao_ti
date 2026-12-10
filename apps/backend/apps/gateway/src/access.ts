@@ -1,8 +1,17 @@
-export type Role = 'TECNICO' | 'RESPONSAVEL';
-export type User = { sub: string; role: Role; sectorId: string | null; name: string };
+export type Role = 'PLATFORM_ADMIN' | 'TECNICO' | 'RESPONSAVEL';
+export type User = {
+  sub: string;
+  role: Role;
+  sectorId: string | null;
+  tenantId: string | null;
+  tenantSlug: string | null;
+  tenantName: string | null;
+  name: string;
+};
 
 const PUBLIC: [string, RegExp][] = [
   ['POST', /^\/api\/auth\/login$/],
+  ['GET', /^\/api\/tenants\/public(?:\/[\w-]+)?$/],
   ['POST', /^\/api\/tickets$/],                    // cidadão abre chamado sem login
   ['GET', /^\/api\/tickets\/protocol\/[\w-]+$/],   // cidadão acompanha pelo protocolo
   ['GET', /^\/api\/health$/],
@@ -14,15 +23,32 @@ const PUBLIC: [string, RegExp][] = [
 // Responsável do setor só consulta inventário (escopo por setor na etapa 7).
 const RESPONSAVEL_READS = /^\/api\/(sectors|equipment)(\/|$)/;
 const SELF_PROFILE = /^\/api\/users\/me$/;
+const PUBLIC_TENANT_RESOURCES: [string, RegExp][] = [
+  ['GET', /^\/api\/sectors$/],
+  ['POST', /^\/api\/tickets$/],
+  ['GET', /^\/api\/tickets\/protocol\/[\w-]+$/],
+];
+const PLATFORM_ADMIN_ROUTES: [string, RegExp][] = [
+  ['GET', /^\/api\/tenants$/],
+  ['POST', /^\/api\/tenants$/],
+];
 
 export function isPublic(method: string, path: string) {
   return PUBLIC.some(([m, re]) => m === method && re.test(path));
 }
 
+export function needsPublicTenant(method: string, path: string) {
+  return PUBLIC_TENANT_RESOURCES.some(([m, re]) => m === method && re.test(path));
+}
+
 /** null = liberado; senão o status HTTP a devolver. */
 export function authorize(method: string, path: string, user: User | null): 401 | 403 | null {
+  if (/^\/api\/tenants\/resolve(?:\/|$)/.test(path)) return 403;
   if (isPublic(method, path)) return null;
   if (!user) return 401;
+  if (/^\/api\/tenants(?:\/|$)/.test(path))
+    return user.role === 'PLATFORM_ADMIN' && PLATFORM_ADMIN_ROUTES.some(([m, re]) => m === method && re.test(path)) ? null : 403;
+  if (user.role === 'PLATFORM_ADMIN') return 403;
   if (user.role === 'TECNICO') return null;
   return (method === 'GET' && RESPONSAVEL_READS.test(path)) || SELF_PROFILE.test(path) && ['GET', 'PATCH'].includes(method) ? null : 403;
 }

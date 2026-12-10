@@ -1,16 +1,18 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { api, type Sector } from '../api';
+import { api, type Sector, type Tenant } from '../api';
 import { Button, ErrorText, Field, input } from '../ui';
 import { STATUS, formatDate } from './tickets-shared';
 
-function PublicShell({ children }: { children: ReactNode }) {
+function PublicShell({ children, tenant }: { children: ReactNode; tenant?: Tenant }) {
   return (
     <div className="min-h-screen bg-white font-sans text-ink">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-1 bg-ink px-5 py-4 text-[#9a9a9a] md:px-9">
-        <b className="mr-auto text-lg font-semibold text-white">TI Prefeitura</b>
-        <Link to="/abrir-chamado" className="flex h-11 items-center hover:text-white">Abrir chamado</Link>
-        <Link to="/acompanhar" className="flex h-11 items-center hover:text-white">Acompanhar</Link>
+        <b className="mr-auto text-lg font-semibold text-white">{tenant?.name ?? 'TI Prefeitura'}</b>
+        {tenant && <>
+          <Link to={`/p/${tenant.slug}/abrir-chamado`} className="flex h-11 items-center hover:text-white">Abrir chamado</Link>
+          <Link to={`/p/${tenant.slug}/acompanhar`} className="flex h-11 items-center hover:text-white">Acompanhar</Link>
+        </>}
         <Link to="/login" className="flex h-11 items-center hover:text-white">Área do técnico</Link>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-10 md:px-9">{children}</main>
@@ -18,21 +20,59 @@ function PublicShell({ children }: { children: ReactNode }) {
   );
 }
 
+export function TenantDirectory() {
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api<Tenant[]>('/tenants/public').then(setTenants).catch((e: Error) => setError(e.message));
+  }, []);
+
+  return (
+    <PublicShell>
+      <h1 className="text-4xl font-medium tracking-tight">Selecione sua prefeitura</h1>
+      <p className="mt-3 text-muted">Acesse o portal da prefeitura para abrir ou acompanhar um chamado.</p>
+      <ErrorText>{error}</ErrorText>
+      <ul className="mt-8 border-t border-ink">
+        {tenants.map((tenant) => (
+          <li key={tenant.slug} className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-4">
+            <span className="font-medium">{tenant.name}</span>
+            <Link className="underline underline-offset-4" to={`/p/${tenant.slug}/abrir-chamado`}>Acessar portal</Link>
+          </li>
+        ))}
+      </ul>
+      {!error && tenants.length === 0 && <p className="mt-5 text-muted">Nenhuma prefeitura está disponível no momento.</p>}
+    </PublicShell>
+  );
+}
+
 export function OpenTicket() {
+  const { slug = '' } = useParams();
   const [sectors, setSectors] = useState<Sector[]>([]);
+  const [tenant, setTenant] = useState<Tenant | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [protocol, setProtocol] = useState('');
   useEffect(() => {
-    api<Sector[]>('/sectors').then(setSectors).catch(() => setSectors([]));
-  }, []);
+    Promise.all([
+      api<Tenant>(`/tenants/public/${encodeURIComponent(slug)}`),
+      api<Sector[]>('/sectors', { headers: { 'x-tenant-slug': slug } }),
+    ]).then(([info, rows]) => {
+      setTenant(info);
+      setSectors(rows);
+      setError('');
+    }).catch((e: Error) => setError(e.message));
+  }, [slug]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const { protocol } = await api<{ protocol: string }>('/tickets', { method: 'POST', body: new FormData(e.currentTarget) });
+      const { protocol } = await api<{ protocol: string }>('/tickets', {
+        method: 'POST',
+        headers: { 'x-tenant-slug': slug },
+        body: new FormData(e.currentTarget),
+      });
       setProtocol(protocol);
       window.scrollTo(0, 0);
     } catch (err) {
@@ -44,23 +84,27 @@ export function OpenTicket() {
 
   if (protocol)
     return (
-      <PublicShell>
+      <PublicShell tenant={tenant ?? undefined}>
         <p className="text-muted">Chamado registrado. Guarde o seu protocolo:</p>
         <p className="mt-3 font-mono text-4xl tracking-tight md:text-5xl">{protocol}</p>
         <p className="mt-6 max-w-prose">A equipe de TI vai analisar o pedido. Você acompanha o andamento com esse protocolo, sem precisar de login.</p>
         <div className="mt-8 flex flex-wrap gap-2">
-          <Link to={`/acompanhar/${protocol}`}><Button variant="primary">Acompanhar chamado</Button></Link>
+          <Link to={`/p/${slug}/acompanhar/${protocol}`}><Button variant="primary">Acompanhar chamado</Button></Link>
           <Button onClick={() => setProtocol('')}>Abrir outro chamado</Button>
         </div>
       </PublicShell>
     );
 
+  if (!tenant)
+    return <PublicShell><ErrorText>{error || 'Carregando prefeitura…'}</ErrorText></PublicShell>;
+
   const roots = sectors.filter((s) => !s.parentId);
   return (
-    <PublicShell>
+    <PublicShell tenant={tenant}>
       <h1 className="text-4xl font-medium leading-none tracking-tight md:text-5xl">
-        Abrir chamado de TI. <span className="text-[#8a8a8a]">Sem login, direto para a equipe.</span>
+        Abrir chamado de TI para {tenant.name}. <span className="text-[#8a8a8a]">Sem login, direto para a equipe.</span>
       </h1>
+      <div className="mt-5"><ErrorText>{error}</ErrorText></div>
       <form onSubmit={submit} className="mt-10 grid gap-5 border-t border-ink pt-8">
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Seu nome"><input name="requesterName" required maxLength={80} autoComplete="name" className={input} /></Field>
@@ -95,24 +139,26 @@ export function OpenTicket() {
 type PublicTicket = { protocol: string; title: string; status: keyof typeof STATUS; sectorName: string | null; createdAt: string; events: { type: string; message: string; createdAt: string }[] };
 
 export function TrackTicket() {
-  const { protocol } = useParams();
+  const { slug = '', protocol } = useParams();
   const navigate = useNavigate();
+  const [tenant, setTenant] = useState<Tenant | null>(null);
   const [ticket, setTicket] = useState<PublicTicket | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     setTicket(null);
     setError('');
-    if (protocol) api<PublicTicket>(`/tickets/protocol/${encodeURIComponent(protocol.trim())}`).then(setTicket).catch((e: Error) => setError(e.message));
-  }, [protocol]);
+    api<Tenant>(`/tenants/public/${encodeURIComponent(slug)}`).then(setTenant).catch((e: Error) => setError(e.message));
+    if (protocol) api<PublicTicket>(`/tickets/protocol/${encodeURIComponent(protocol.trim())}`, { headers: { 'x-tenant-slug': slug } }).then(setTicket).catch((e: Error) => setError(e.message));
+  }, [protocol, slug]);
 
   return (
-    <PublicShell>
+    <PublicShell tenant={tenant ?? undefined}>
       <h1 className="text-4xl font-medium tracking-tight">Acompanhar chamado</h1>
       <form
         className="mt-6 flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          navigate(`/acompanhar/${String(new FormData(e.currentTarget).get('p')).trim().toUpperCase()}`);
+          navigate(`/p/${slug}/acompanhar/${String(new FormData(e.currentTarget).get('p')).trim().toUpperCase()}`);
         }}
       >
         <input name="p" required defaultValue={protocol} placeholder="JAC-XXXX-XXXX" aria-label="Protocolo" className={`${input} flex-1 basis-60 font-mono uppercase`} />

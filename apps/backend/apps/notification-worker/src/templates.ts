@@ -3,9 +3,9 @@ import type { TicketEvent } from '@app/common';
 const PUBLIC_URL = process.env.PUBLIC_URL ?? 'http://localhost:8080';
 
 export function render(e: TicketEvent): { subject: string; text: string } {
-  const link = `${PUBLIC_URL}/acompanhar/${e.protocol}`;
+  const link = `${PUBLIC_URL.replace(/\/$/, '')}/p/${e.tenantSlug}/acompanhar/${e.protocol}`;
   const hello = `Olá, ${e.requesterName}.`;
-  const footer = `\n\nAcompanhe em: ${link}\n\nSetor de Tecnologia da Informação · Prefeitura`;
+  const footer = `\n\nAcompanhe em: ${link}\n\nSetor de Tecnologia da Informação · ${e.tenantName}`;
   switch (e.type) {
     case 'ticket.created':
       return {

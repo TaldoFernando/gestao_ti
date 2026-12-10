@@ -1,6 +1,7 @@
 import {
   ArgumentsHost, BadRequestException, Body, Catch, ConflictException, Controller, Delete, ExceptionFilter,
   Get, Headers, HttpCode, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, StreamableFile, ValidationPipe,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { BaseExceptionFilter, NestFactory } from '@nestjs/core';
 import { HealthController, httpMetrics, startMetricsServer } from '@app/common';
@@ -10,13 +11,14 @@ import { UsersController } from './users';
 import { CreateEquipmentDto, CreateSectorDto, UpdateEquipmentDto, UpdateSectorDto } from './dto';
 import { seed } from './seed';
 import { buildReportPdf, reportNumber, slug } from './report';
+import { TenantsController } from './tenants';
 
 // Converte erros de constraint do Postgres em respostas HTTP; a regra de negócio vive no schema.
 @Catch(Prisma.PrismaClientKnownRequestError)
 class PrismaErrorFilter extends BaseExceptionFilter implements ExceptionFilter {
   catch(e: Prisma.PrismaClientKnownRequestError, host: ArgumentsHost) {
     const map: Record<string, Error> = {
-      P2002: new ConflictException('Registro duplicado (patrimônio ou e-mail já cadastrado).'),
+      P2002: new ConflictException('Registro duplicado (slug, patrimônio ou e-mail já cadastrado).'),
       P2003: new ConflictException('Remova ou transfira os locais vinculados antes de excluir este setor.'),
       P2025: new NotFoundException('Registro não encontrado.'),
     };
@@ -24,13 +26,21 @@ class PrismaErrorFilter extends BaseExceptionFilter implements ExceptionFilter {
   }
 }
 
+type Hdrs = Record<string, string | undefined>;
+const tenantOf = (h: Hdrs) => {
+  const tenantId = h['x-tenant-id'];
+  if (!tenantId) throw new UnauthorizedException('Prefeitura não identificada.');
+  return tenantId;
+};
+
 @Controller('sectors')
 class SectorsController {
   @Get()
   async list(@Headers() h: Hdrs) {
+    const tenantId = tenantOf(h);
     const ids = await scope(h);
     return db.sector.findMany({
-      ...(ids ? { where: { id: { in: ids } } } : {}),
+      where: { tenantId, ...(ids ? { id: { in: ids } } : {}) },
       orderBy: { name: 'asc' },
       include: { _count: { select: { equipment: true } } },
     });
@@ -38,9 +48,10 @@ class SectorsController {
 
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string, @Headers() h: Hdrs) {
+    const tenantId = tenantOf(h);
     const ids = await scope(h);
     if (ids && !ids.includes(id)) notFound();
-    return (await db.sector.findUnique({ where: { id }, include: { children: true } })) ?? notFound();
+    return (await db.sector.findFirst({ where: { id, tenantId }, include: { children: true } })) ?? notFound();
   }
 
   /**
@@ -49,11 +60,12 @@ class SectorsController {
    */
   @Get(':id/report.pdf')
   async report(@Param('id', ParseUUIDPipe) id: string, @Headers() h: Hdrs) {
+    const tenantId = tenantOf(h);
     const ids = await scope(h);
     if (ids && !ids.includes(id)) notFound();
-    const sector = (await db.sector.findUnique({ where: { id }, include: { parent: true, children: true } })) ?? notFound();
+    const sector = (await db.sector.findFirst({ where: { id, tenantId }, include: { parent: true, children: true } })) ?? notFound();
     const names = new Map([[sector.id, sector.name], ...sector.children.map((c) => [c.id, c.name] as [string, string])]);
-    const equipment = await db.equipment.findMany({ where: { sectorId: { in: [...names.keys()] } } });
+    const equipment = await db.equipment.findMany({ where: { tenantId, sectorId: { in: [...names.keys()] } } });
     // Mesma ordem da tela: por local, depois por nome.
     const items = equipment
       .map((e) => ({ ...e, local: names.get(e.sectorId ?? '') ?? '' }))
@@ -64,27 +76,37 @@ class SectorsController {
   }
 
   @Post()
-  async create(@Body() dto: CreateSectorDto) {
-    await assertParentIsRoot(dto.parentId);
-    return db.sector.create({ data: dto });
+  async create(@Body() dto: CreateSectorDto, @Headers() h: Hdrs) {
+    const tenantId = tenantOf(h);
+    await assertParentIsRoot(dto.parentId, tenantId);
+    return db.sector.create({ data: { ...dto, tenantId } });
   }
 
   @Patch(':id')
-  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSectorDto) {
+  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateSectorDto, @Headers() h: Hdrs) {
+    const tenantId = tenantOf(h);
+    if (!(await db.sector.findFirst({ where: { id, tenantId } }))) notFound();
     if (dto.parentId === id) throw new BadRequestException('Um setor não pode ser vinculado a ele mesmo.');
-    await assertParentIsRoot(dto.parentId);
-    if (dto.parentId && (await db.sector.count({ where: { parentId: id } })))
+    await assertParentIsRoot(dto.parentId, tenantId);
+    if (dto.parentId && (await db.sector.count({ where: { tenantId, parentId: id } })))
       throw new BadRequestException('Um setor principal com locais vinculados não pode virar local de outro.');
-    return db.sector.update({ where: { id }, data: dto });
+    return db.sector.update({ where: { tenantId_id: { tenantId, id } }, data: dto });
   }
 
   @Delete(':id') @HttpCode(204)
-  async remove(@Param('id', ParseUUIDPipe) id: string) {
-    await db.sector.delete({ where: { id } });
+  async remove(@Param('id', ParseUUIDPipe) id: string, @Headers() h: Hdrs) {
+    const tenantId = tenantOf(h);
+    await db.$transaction(async (tx) => {
+      if (!(await tx.sector.findFirst({ where: { id, tenantId } }))) notFound();
+      if (await tx.sector.count({ where: { tenantId, parentId: id } }))
+        throw new ConflictException('Remova ou transfira os locais vinculados antes de excluir este setor.');
+      await tx.equipment.updateMany({ where: { tenantId, sectorId: id }, data: { sectorId: null } });
+      await tx.user.updateMany({ where: { tenantId, sectorId: id }, data: { sectorId: null } });
+      await tx.sector.delete({ where: { tenantId_id: { tenantId, id } } });
+    });
   }
 }
 
-type Hdrs = Record<string, string | undefined>;
 const byName = (h: Hdrs) => decodeURIComponent(h['x-user-name'] ?? 'Sistema');
 
 /**
@@ -92,23 +114,25 @@ const byName = (h: Hdrs) => decodeURIComponent(h['x-user-name'] ?? 'Sistema');
  * Responsável vê o próprio setor e, se for principal, os locais vinculados. Sem setor, não vê nada.
  */
 async function scope(h: Hdrs): Promise<string[] | null> {
+  const tenantId = tenantOf(h);
   if (h['x-user-role'] !== 'RESPONSAVEL') return null;
   const own = h['x-user-sector'];
   if (!own) return [];
-  const children = await db.sector.findMany({ where: { parentId: own }, select: { id: true } });
+  const children = await db.sector.findMany({ where: { tenantId, parentId: own }, select: { id: true } });
   return [own, ...children.map((c) => c.id)];
 }
 
 async function assertVisible(h: Hdrs, equipmentId: string) {
+  const tenantId = tenantOf(h);
   const ids = await scope(h);
-  const e = await db.equipment.findUnique({ where: { id: equipmentId } });
+  const e = await db.equipment.findFirst({ where: { id: equipmentId, tenantId } });
   if (!e || (ids && !ids.includes(e.sectorId ?? ''))) notFound();
   return e;
 }
 
-const sectorLabel = async (id: string | null | undefined) => {
+const sectorLabel = async (id: string | null | undefined, tenantId: string) => {
   if (!id) return null;
-  const s = await db.sector.findUnique({ where: { id }, include: { parent: true } });
+  const s = await db.sector.findFirst({ where: { id, tenantId }, include: { parent: true } });
   return s ? (s.parent ? `${s.parent.name} › ${s.name}` : s.name) : null;
 };
 
@@ -117,7 +141,8 @@ class EquipmentController {
   // sectorId inclui os locais vinculados, como o filtro do protótipo.
   @Get()
   async list(@Headers() h: Hdrs, @Query('sectorId') sectorId?: string, @Query('type') type?: string, @Query('q') q?: string) {
-    const where: Prisma.EquipmentWhereInput = {};
+    const tenantId = tenantOf(h);
+    const where: Prisma.EquipmentWhereInput = { tenantId };
     const and: Prisma.EquipmentWhereInput[] = [];
     const ids = await scope(h);
     if (ids) and.push({ sectorId: { in: ids } });
@@ -136,7 +161,8 @@ class EquipmentController {
   // Maiúsculas/minúsculas não importam (o cidadão digita "pat-00201").
   @Get('by-tag/:tag')
   async byTag(@Param('tag') tag: string, @Headers() h: Hdrs) {
-    const e = await db.equipment.findFirst({ where: { assetTag: { equals: tag.trim(), mode: 'insensitive' } }, select: { id: true, assetTag: true } });
+    const tenantId = tenantOf(h);
+    const e = await db.equipment.findFirst({ where: { tenantId, assetTag: { equals: tag.trim(), mode: 'insensitive' } }, select: { id: true, assetTag: true } });
     if (!e) notFound();
     await assertVisible(h, e.id);
     return e;
@@ -145,38 +171,43 @@ class EquipmentController {
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string, @Headers() h: Hdrs) {
     await assertVisible(h, id);
-    return db.equipment.findUnique({ where: { id }, include: { sector: true } });
+    return db.equipment.findFirst({ where: { tenantId: tenantOf(h), id }, include: { sector: true } });
   }
 
   @Get(':id/movements')
   async movements(@Param('id', ParseUUIDPipe) id: string, @Headers() h: Hdrs) {
     await assertVisible(h, id);
-    return db.movement.findMany({ where: { equipmentId: id }, orderBy: { at: 'desc' } });
+    return db.movement.findMany({ where: { tenantId: tenantOf(h), equipmentId: id }, orderBy: { at: 'desc' } });
   }
 
   @Post()
   async create(@Body() dto: CreateEquipmentDto, @Headers() h: Hdrs) {
-    const toName = await sectorLabel(dto.sectorId);
+    const tenantId = tenantOf(h);
+    const toName = await sectorLabel(dto.sectorId, tenantId);
+    if (dto.sectorId && !toName) throw new BadRequestException('Setor não encontrado.');
     return db.equipment.create({
-      data: { ...dto, assetTag: dto.assetTag || null, movements: { create: { fromName: null, toName, byName: byName(h) } } },
+      data: { ...dto, tenantId, assetTag: dto.assetTag || null, movements: { create: { fromName: null, toName, byName: byName(h) } } },
     });
   }
 
   // Mudou de local → registra a movimentação na mesma transação.
   @Patch(':id')
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateEquipmentDto, @Headers() h: Hdrs) {
-    const current = await db.equipment.findUnique({ where: { id } });
+    const tenantId = tenantOf(h);
+    const current = await db.equipment.findFirst({ where: { tenantId, id } });
     if (!current) notFound();
+    if (dto.sectorId && !(await db.sector.findFirst({ where: { tenantId, id: dto.sectorId } })))
+      throw new BadRequestException('Setor não encontrado.');
     const data = dto.assetTag === '' ? { ...dto, assetTag: null } : dto;
     const moved = dto.sectorId !== undefined && (dto.sectorId ?? null) !== current.sectorId;
-    if (!moved) return db.equipment.update({ where: { id }, data });
-    const [fromName, toName] = await Promise.all([sectorLabel(current.sectorId), sectorLabel(dto.sectorId)]);
-    return db.equipment.update({ where: { id }, data: { ...data, movements: { create: { fromName, toName, byName: byName(h) } } } });
+    if (!moved) return db.equipment.update({ where: { tenantId_id: { tenantId, id } }, data });
+    const [fromName, toName] = await Promise.all([sectorLabel(current.sectorId, tenantId), sectorLabel(dto.sectorId, tenantId)]);
+    return db.equipment.update({ where: { tenantId_id: { tenantId, id } }, data: { ...data, movements: { create: { fromName, toName, byName: byName(h) } } } });
   }
 
   @Delete(':id') @HttpCode(204)
-  async remove(@Param('id', ParseUUIDPipe) id: string) {
-    await db.equipment.delete({ where: { id } });
+  async remove(@Param('id', ParseUUIDPipe) id: string, @Headers() h: Hdrs) {
+    await db.equipment.delete({ where: { tenantId_id: { tenantId: tenantOf(h), id } } });
   }
 }
 
@@ -185,14 +216,14 @@ function notFound(): never {
 }
 
 // Hierarquia de dois níveis, como no protótipo: só setores principais podem ter locais.
-async function assertParentIsRoot(parentId?: string | null) {
+async function assertParentIsRoot(parentId: string | null | undefined, tenantId: string) {
   if (!parentId) return;
-  const parent = await db.sector.findUnique({ where: { id: parentId } });
+  const parent = await db.sector.findFirst({ where: { id: parentId, tenantId } });
   if (!parent) throw new BadRequestException('Setor principal não encontrado.');
   if (parent.parentId) throw new BadRequestException('Locais só podem ser vinculados a um setor principal.');
 }
 
-@Module({ controllers: [HealthController, SectorsController, EquipmentController, UsersController] })
+@Module({ controllers: [HealthController, SectorsController, EquipmentController, UsersController, TenantsController] })
 export class AppModule {}
 
 export async function createApp() {

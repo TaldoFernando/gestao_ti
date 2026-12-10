@@ -6,18 +6,20 @@ import { Readable } from 'node:stream';
 import { HealthController, httpMetrics, startMetricsServer } from '@app/common';
 import { deadLetters } from './dlq';
 import { COOKIE, cookieOptions, sessionToken, csrfAllowed, clearSession } from './session';
-import { authorize, type User } from './access';
+import { authorize, needsPublicTenant, type User } from './access';
 import { closeRateLimiter, connectRateLimiter, rateLimited } from './rate-limit';
 
 const ASSET = process.env.ASSET_SERVICE_URL ?? 'http://localhost:3002';
 const TICKET = process.env.TICKET_SERVICE_URL ?? 'http://localhost:3001';
+const tenantCache = new Map<string, { tenant: { id: string; slug: string; name: string }; expiresAt: number }>();
+const TENANT_CACHE_TTL_MS = 30_000;
 const secret = process.env.JWT_SECRET;
 if (!secret) throw new Error('JWT_SECRET não definido.');
 const jwt = new JwtService({ secret, signOptions: { expiresIn: '8h' } });
 
 // Prefixo da rota → serviço. O gateway não lê o corpo; repassa o stream (serve para multipart depois).
 const routes: [RegExp, string][] = [
-  [/^\/api\/(sectors|equipment|users)(\/|$)/, ASSET],
+  [/^\/api\/(sectors|equipment|users|tenants)(\/|$)/, ASSET],
   [/^\/api\/tickets(\/|$)/, TICKET],
 ];
 
@@ -49,7 +51,8 @@ async function guard(req: Request, res: Response, next: NextFunction) {
   if (user && !['/api/auth/login', '/api/auth/logout'].includes(req.path)) {
     const status = await fetch(`${ASSET}/api/auth/status/${encodeURIComponent(user.sub)}`).catch(() => null);
     if (!status) return void res.status(503).json({ message: 'Serviço de autenticação temporariamente indisponível.' });
-    if (!status.ok || !(await status.json().catch(() => ({ active: false }))).active) {
+    const state = status.ok ? await status.json().catch(() => ({ active: false, tenantId: null })) : null;
+    if (!state?.active || state.tenantId !== user.tenantId) {
       clearSession(res);
       return void res.status(401).json({ message: 'Sua sessão não é mais válida. Entre novamente.' });
     }
@@ -60,8 +63,37 @@ async function guard(req: Request, res: Response, next: NextFunction) {
     return;
   }
   // Os serviços confiam nestes cabeçalhos; nunca aceitar os que vêm do cliente.
-  for (const h of ['x-user-id', 'x-user-role', 'x-user-sector', 'x-user-name']) delete req.headers[h];
-  if (user) Object.assign(req.headers, { 'x-user-id': user.sub, 'x-user-role': user.role, 'x-user-sector': user.sectorId ?? '', 'x-user-name': encodeURIComponent(user.name) });
+  const tenantSlug = req.headers['x-tenant-slug'];
+  const publicTenantRoute = needsPublicTenant(req.method, req.path);
+  const usePublicTenant = publicTenantRoute && (tenantSlug !== undefined || !user?.tenantId);
+  for (const h of ['x-user-id', 'x-user-role', 'x-user-sector', 'x-user-name', 'x-tenant-id', 'x-tenant-slug', 'x-tenant-name']) delete req.headers[h];
+  if (user && !usePublicTenant) Object.assign(req.headers, { 'x-user-id': user.sub, 'x-user-role': user.role, 'x-user-sector': user.sectorId ?? '', 'x-user-name': encodeURIComponent(user.name) });
+
+  if (user?.tenantId && !usePublicTenant) {
+    Object.assign(req.headers, {
+      'x-tenant-id': user.tenantId,
+      'x-tenant-slug': user.tenantSlug ?? '',
+      'x-tenant-name': encodeURIComponent(user.tenantName ?? ''),
+    });
+  } else if (usePublicTenant) {
+    if (typeof tenantSlug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tenantSlug))
+      return void res.status(400).json({ message: 'Informe a prefeitura para continuar.' });
+    const cached = tenantCache.get(tenantSlug);
+    let tenant = cached && cached.expiresAt > Date.now() ? cached.tenant : undefined;
+    if (!tenant) {
+      const lookup = await fetch(`${ASSET}/api/tenants/resolve/${encodeURIComponent(tenantSlug)}`).catch(() => null);
+      if (!lookup) return void res.status(503).json({ message: 'Serviço de prefeituras temporariamente indisponível.' });
+      if (lookup.status === 404) return void res.status(404).json({ message: 'Prefeitura não encontrada ou inativa.' });
+      if (!lookup.ok) return void res.status(503).json({ message: 'Não foi possível identificar a prefeitura.' });
+      tenant = await lookup.json() as { id: string; slug: string; name: string };
+      tenantCache.set(tenantSlug, { tenant, expiresAt: Date.now() + TENANT_CACHE_TTL_MS });
+    }
+    Object.assign(req.headers, {
+      'x-tenant-id': tenant.id,
+      'x-tenant-slug': tenant.slug,
+      'x-tenant-name': encodeURIComponent(tenant.name),
+    });
+  }
   next();
 }
 
@@ -74,7 +106,15 @@ async function login(req: Request, res: Response) {
   if (!upstream) return res.status(503).json({ message: 'Serviço temporariamente indisponível.' });
   const body = await upstream.json();
   if (!upstream.ok) return res.status(upstream.status).json(body);
-  const user: User = { sub: body.id, role: body.role, sectorId: body.sectorId, name: body.name };
+  const user: User = {
+    sub: body.id,
+    role: body.role,
+    sectorId: body.sectorId,
+    tenantId: body.tenantId,
+    tenantSlug: body.tenantSlug,
+    tenantName: body.tenantName,
+    name: body.name,
+  };
   res.cookie(COOKIE, jwt.sign(user), cookieOptions());
   res.setHeader('Cache-Control', 'no-store');
   res.json({ user });

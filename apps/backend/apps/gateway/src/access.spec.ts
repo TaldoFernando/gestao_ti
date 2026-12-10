@@ -1,7 +1,9 @@
-import { authorize, createRateLimiter, User } from './access';
+import { authorize, createRateLimiter, needsPublicTenant, User } from './access';
 
-const tecnico: User = { sub: '1', role: 'TECNICO', sectorId: null, name: 'T' };
-const responsavel: User = { sub: '2', role: 'RESPONSAVEL', sectorId: 's', name: 'R' };
+const tenant = { tenantId: 'tenant-1', tenantSlug: 'jacarau', tenantName: 'Jacaraú' };
+const tecnico: User = { sub: '1', role: 'TECNICO', sectorId: null, name: 'T', ...tenant };
+const responsavel: User = { sub: '2', role: 'RESPONSAVEL', sectorId: 's', name: 'R', ...tenant };
+const platformAdmin: User = { sub: '3', role: 'PLATFORM_ADMIN', sectorId: null, tenantId: null, tenantSlug: null, tenantName: null, name: 'P' };
 
 it('rotas públicas não pedem login', () => {
   expect(authorize('POST', '/api/tickets', null)).toBeNull();
@@ -25,6 +27,22 @@ it('responsável só lê inventário', () => {
 it('técnico acessa tudo', () => {
   expect(authorize('DELETE', '/api/sectors/x', tecnico)).toBeNull();
   expect(authorize('POST', '/api/users', tecnico)).toBeNull();
+  expect(authorize('POST', '/api/tenants', tecnico)).toBe(403);
+});
+
+it('administrador da plataforma só pode administrar prefeituras', () => {
+  expect(authorize('GET', '/api/tenants', platformAdmin)).toBeNull();
+  expect(authorize('POST', '/api/tenants', platformAdmin)).toBeNull();
+  expect(authorize('GET', '/api/equipment', platformAdmin)).toBe(403);
+  expect(authorize('GET', '/api/tickets', platformAdmin)).toBe(403);
+  expect(authorize('GET', '/api/tenants/resolve/jacarau', platformAdmin)).toBe(403);
+});
+
+it('rotas públicas de inventário e chamados exigem contexto de prefeitura', () => {
+  expect(needsPublicTenant('GET', '/api/sectors')).toBe(true);
+  expect(needsPublicTenant('POST', '/api/tickets')).toBe(true);
+  expect(needsPublicTenant('GET', '/api/tickets/protocol/JAC-ABCD-EFGH')).toBe(true);
+  expect(needsPublicTenant('GET', '/api/tenants/public')).toBe(false);
 });
 
 it('compartilha o limite de login entre instâncias do gateway', async () => {

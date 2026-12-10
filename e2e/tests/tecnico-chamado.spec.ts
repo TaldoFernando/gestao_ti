@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { TECNICO_STATE, openTicket, unique } from './helpers';
+import { TECNICO_STATE, TENANT_SLUG, openTicket, unique } from './helpers';
 
 test.use({ storageState: TECNICO_STATE });
 
@@ -31,7 +31,7 @@ test('técnico assume, responde e resolve um chamado; o cidadão vê a resposta'
   await expect(page.getByLabel('Status')).toHaveValue('RESOLVIDO');
 
   // Página pública: a resposta e o status aparecem; a nota interna não.
-  await page.goto(`/acompanhar/${protocol}`);
+  await page.goto(`/p/${TENANT_SLUG}/acompanhar/${protocol}`);
   await expect(page.getByText('Resolvido', { exact: true })).toBeVisible();
   await expect(page.getByText(reply)).toBeVisible();
   await expect(page.getByText(internal)).toHaveCount(0);

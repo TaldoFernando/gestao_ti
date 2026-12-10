@@ -1,5 +1,14 @@
-export type Role = 'TECNICO' | 'RESPONSAVEL';
-export type User = { sub: string; name: string; role: Role; sectorId: string | null };
+export type Role = 'PLATFORM_ADMIN' | 'TECNICO' | 'RESPONSAVEL';
+export type User = {
+  sub: string;
+  name: string;
+  role: Role;
+  sectorId: string | null;
+  tenantId: string | null;
+  tenantSlug: string | null;
+  tenantName: string | null;
+};
+export type Tenant = { id?: string; name: string; slug: string; active?: boolean; _count?: { users: number } };
 export type Sector = {
   id: string;
   name: string;
@@ -83,6 +92,7 @@ export async function download(path: string, fallbackName: string) {
 export async function login(email: string, password: string) {
   const data = await api<{ user: User }>('/auth/login', { method: 'POST', json: { email, password } });
   activeSession = data;
+  return data;
 }
 
 // Caminho "Setor › Local", como no protótipo.
@@ -100,4 +110,4 @@ export function equipmentIn(sectorId: string, sectors: Sector[], equipment: Equi
 }
 
 export type Movement = { id: string; fromName: string | null; toName: string | null; byName: string; at: string };
-export type AppUser = { id: string; name: string; email: string; role: Role; sectorId: string | null; active: boolean };
+export type AppUser = { id: string; name: string; email: string; role: Exclude<Role, 'PLATFORM_ADMIN'>; sectorId: string | null; active: boolean };

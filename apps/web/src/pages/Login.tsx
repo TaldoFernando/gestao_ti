@@ -14,8 +14,8 @@ export default function Login() {
     setBusy(true);
     setError('');
     try {
-      await login(String(form.get('email')), String(form.get('password')));
-      navigate('/', { replace: true });
+      const { user } = await login(String(form.get('email')), String(form.get('password')));
+      navigate(user.role === 'PLATFORM_ADMIN' ? '/plataforma/prefeituras' : '/', { replace: true });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -43,7 +43,7 @@ export default function Login() {
           </Field>
           <ErrorText>{error}</ErrorText>
           <Button variant="primary" disabled={busy} className="w-full">{busy ? 'Entrando…' : 'Entrar'}</Button>
-          <p className="text-sm text-muted">Precisa de suporte? <Link to="/abrir-chamado" className="text-ink underline underline-offset-4">Abra um chamado</Link> sem login.</p>
+          <p className="text-sm text-muted">Precisa de suporte? <Link to="/prefeituras" className="text-ink underline underline-offset-4">Acesse o portal da sua prefeitura</Link>.</p>
         </form>
       </section>
     </div>
