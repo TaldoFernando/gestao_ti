@@ -311,14 +311,18 @@ CI (GitHub Actions), em paralelo depois dos builds:
   - transporte de microsserviços do Nest, substituído por `amqplib` para controlar o retry;
   - um serviço de autenticação separado (ADR 0007).
 - **Avaliação:** acelerou muito a parte repetitiva (CRUD, DTOs, telas). As decisões de arquitetura foram definidas e aprovadas  pelos integrantes do projeto. Todo o código foi testado no ambiente real antes de entrar no repositório.
-### Assistência nesta rodada — OpenAI Codex
+### Uso pontual — OpenAI Codex e GitHub Copilot
 
-O Codex foi usado, a pedido de TaldoFernando, para consultar suas issues, implementar
-sessão em cookie e proteção CSRF, operação da DLQ, integração configurável com a API
-oficial do WhatsApp, importação CSV e testes. Também preparou documentação operacional
-e um registro de pendências externas. Não realizou entrevistas nem contato com o
-professor e não produziu depoimentos pessoais dos integrantes. A avaliação individual
-sobre o uso da ferramenta deve ser escrita pelo próprio integrante após revisar o PR.
+Usei o OpenAI Codex e o GitHub Copilot como apoio em tarefas específicas de análise,
+alterações de funcionalidades, testes e documentação. O uso foi complementar e não
+significa que essas ferramentas tenham produzido integralmente o código do sistema.
+
+O Codex apoiou tarefas relacionadas à sessão em cookie e proteção CSRF, DLQ,
+integração configurável com a API do WhatsApp, importação CSV e testes. O Copilot
+foi usado como apoio na implementação e validação do multi-tenancy e na documentação
+correspondente. As decisões, integração e revisão do trabalho foram realizadas pelo
+integrante e pela equipe; a avaliação pessoal sobre o uso dessas ferramentas cabe a
+cada integrante.
 
 ### Assistência nesta rodada — Claude (issues de JVBeltrao)
 
