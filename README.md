@@ -112,11 +112,18 @@ Outras decisões: [stack TypeScript (0005)](docs/adr/0005-stack-typescript.md), 
    cp .env.example .env
    ```
 
-3. Abra `.env` e troque todos os valores de exemplo, especialmente
-   `POSTGRES_PASSWORD`, `RABBITMQ_DEFAULT_PASS`, `JWT_SECRET`,
-   `PLATFORM_ADMIN_PASSWORD` e `GRAFANA_ADMIN_PASSWORD`. Defina um e-mail
-   exclusivo para `PLATFORM_ADMIN_EMAIL`. O arquivo `.env` é local: não o
-   versione nem compartilhe as senhas.
+3. Abra `.env` e troque as senhas de exemplo de `POSTGRES_PASSWORD`,
+   `RABBITMQ_DEFAULT_PASS`, `JWT_SECRET` e `GRAFANA_ADMIN_PASSWORD`. Para entrar
+   no administrador da demonstração local, configure também:
+
+   ```dotenv
+   PLATFORM_ADMIN_EMAIL=platform.test@example.test
+   PLATFORM_ADMIN_PASSWORD=TestPlatformLocal-2026!
+   ```
+
+   Essas credenciais compartilhadas são apenas para testes locais, nunca para
+   produção. O arquivo `.env` é local: não o versione nem compartilhe outras
+   senhas.
 
 4. Suba todos os serviços e aguarde os healthchecks:
 
@@ -176,13 +183,14 @@ docker compose down -v
 
 As credenciais são definidas localmente no `.env`; os valores de
 [`.env.example`](.env.example) são apenas exemplos e devem ser substituídos.
-O administrador da plataforma entra com o endereço definido em
-`PLATFORM_ADMIN_EMAIL` e a senha definida em `PLATFORM_ADMIN_PASSWORD`.
-Não há uma senha fixa compartilhada no repositório.
+Para a demonstração local, configure `PLATFORM_ADMIN_EMAIL` e
+`PLATFORM_ADMIN_PASSWORD` conforme o passo 3 acima. Em outros ambientes, escolha
+valores próprios e exclusivos.
 
 | Painel/conta | Login | Senha |
 |---|---|---|
-| Aplicação — administrador da plataforma | Valor de `PLATFORM_ADMIN_EMAIL` | Valor de `PLATFORM_ADMIN_PASSWORD` |
+| Aplicação — administrador da demonstração local | `platform.test@example.test` | `TestPlatformLocal-2026!` |
+| Aplicação — administrador de outro ambiente | Valor de `PLATFORM_ADMIN_EMAIL` | Valor de `PLATFORM_ADMIN_PASSWORD` |
 | Aplicação — gestor municipal | E-mail informado ao cadastrar o gestor | Senha definida no mesmo cadastro |
 | Grafana | `admin` | Valor de `GRAFANA_ADMIN_PASSWORD` |
 | RabbitMQ Management | Valor de `RABBITMQ_DEFAULT_USER` | Valor de `RABBITMQ_DEFAULT_PASS` |
@@ -205,8 +213,9 @@ Cada gestor é criado pelo administrador da plataforma.
 Cada pessoa que clonar e executar o sistema terá bancos e volumes Docker locais,
 independentes dos demais computadores e não enviados ao repositório. Em uma
 instalação nova, o seed cria somente o administrador da plataforma usando
-`PLATFORM_ADMIN_EMAIL` e `PLATFORM_ADMIN_PASSWORD` do `.env`; não há prefeituras
-nem gestores municipais de demonstração pré-cadastrados.
+`PLATFORM_ADMIN_EMAIL` e `PLATFORM_ADMIN_PASSWORD` do `.env` (as credenciais de
+demonstração indicadas acima); não há prefeituras nem gestores municipais
+pré-cadastrados.
 
 1. Defina e guarde as credenciais do administrador no `.env` antes de iniciar
    pela primeira vez.
