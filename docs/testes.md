@@ -103,7 +103,7 @@ Os três rodam no CI em jobs próprios (`e2e`, `integration` e `deploy`).
 ```bash
 docker compose up -d --build --wait
 cd e2e && npm install && npx playwright install chromium
-npx playwright test               # 8 testes; o relatório com prints de falha fica em e2e/playwright-report
+npx playwright test               # 9 testes na verificação de 10/12/2026; falhas geram relatório em e2e/playwright-report
 ```
 
 Os testes criam os próprios dados com nomes únicos, então podem rodar de novo no mesmo banco. Eles fazem 3 logins: se rodar várias vezes seguidas, desligue o limitador (`RATE_LIMIT_OFF=1` no `.env`) ou espere 1 minuto.
@@ -205,6 +205,15 @@ O JSON do k6 0.54 representa `false` nos campos de threshold quando o limite nã
 foi violado; a execução terminou com código 0. Usar a taxa `http_req_failed.value`
 para interpretar falhas, não inferir o resultado apenas pelos nomes passes/fails
 internos desse tipo de métrica.
+
+### Execução funcional posterior — stack isolada de apresentação
+
+Em uma execução posterior em 10/12/2026, na stack Compose isolada
+`gestao_ti_demo_check` (porta 8082), o k6 registrou 50.664 requisições, cerca de
+837 req/s, 0% de falhas e p95 geral de 162,71 ms. Essa medição usou uma
+configuração diferente da auditoria acima; as condições detalhadas não foram
+preservadas, portanto os números não são diretamente comparáveis nem devem ser
+usados como capacidade garantida.
 
 ### Reprodução dos testes novos
 

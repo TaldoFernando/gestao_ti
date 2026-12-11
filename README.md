@@ -88,7 +88,7 @@ C4Container
 | API Gateway + Rate Limit | `apps/backend/apps/gateway` | [0003](docs/adr/0003-api-gateway.md) |
 | Transactional Outbox + EDA | `ticket-service/src/outbox.ts` | [0004](docs/adr/0004-outbox-rabbitmq.md) |
 | Retry + DLQ | filas `notifications.retry` e `.dlq` | [0004](docs/adr/0004-outbox-rabbitmq.md) |
-| Bulkhead / isolamento de falhas | chamado abre com o inventário fora; gateway responde 503 | [0001](docs/adr/0001-microsservicos.md) |
+| Bulkhead / isolamento de falhas | chamado público pode abrir sem o asset-service durante o cache do tenant; rotas de inventário podem responder 503 | [0001](docs/adr/0001-microsservicos.md) |
 | Blue-green deployment | `deploy/`: duas cores atrás de um nginx de borda, troca sem indisponibilidade e rollback | [0008](docs/adr/0008-deploy-blue-green.md) |
 | Observabilidade (métricas) | `/metrics` em cada serviço, Prometheus e painel no Grafana | — |
 
@@ -101,6 +101,8 @@ Outras decisões: [stack TypeScript (0005)](docs/adr/0005-stack-typescript.md), 
 - **Consistência eventual entre serviços:** o nome do setor é copiado no chamado e não muda se o setor for renomeado (ADR 0002).
 - **E-mail pelo menos uma vez:** em caso raro de queda entre o confirm e o update do outbox, o evento é publicado de novo; o worker ignora o repetido pelo `messageId`, mas só enquanto não reiniciar (ADR 0004).
 - **Réplicas:** o rate limit é compartilhado pelo Redis e publishers do outbox usam `FOR UPDATE SKIP LOCKED`, permitindo escalar o gateway e o ticket-service (ADRs 0003 e 0004).
+- **Multi-tenancy em bancos compartilhados:** reduz o custo de provisionar prefeituras, mas cada leitura, escrita e tarefa assíncrona precisa respeitar o `tenantId`; o isolamento é lógico, não um banco físico por prefeitura (ADR 0009).
+- **Migração legada:** tornar `tenantId` obrigatório na primeira transição multi-prefeitura exige backup e janela de manutenção; não é coberto pelo blue-green entre versões já compatíveis (ADR 0009).
 - **Usuários no asset-service** em vez de um serviço de autenticação próprio (ADR 0007).
 - **Termo em PDF gerado no servidor** (`GET /api/sectors/:id/report.pdf`, com pdfkit) além da impressão pelo navegador: o arquivo sai igual em qualquer navegador e tem nº e data de emissão; em troca, o layout fica duplicado (tela e PDF).
 
@@ -297,13 +299,15 @@ docs/testes.md         plano e resultados de testes
 
 ## Testes
 
-Plano, resultados e limites em **[docs/testes.md](docs/testes.md)**. A validação desta rodada executou **61 testes Jest**, checagem de tipos e builds dos quatro serviços e do front. Testes adicionais cobrem a recuperação de senha por e-mail, uso único concorrente, expiração e revogação de sessões. Os números de carga de 12/11/2026 são históricos; não representam automaticamente a versão multi-prefeitura. Os resultados atuais ficam registrados com ambiente e evidências em `docs/testes.md`.
+Plano, resultados e limites em **[docs/testes.md](docs/testes.md)**. Na verificação da versão multi-prefeitura registrada em 10/12/2026 passaram lint, checagem de tipos, builds, **61 testes Jest em 14 suítes**, **9 testes Playwright**, migrações e scripts de integração/resiliência. O relatório dessa auditoria registra um cenário k6 de 60 s com 150.149 requisições, 2.499,31 req/s, 0% de falhas e p95 de 36,62 ms. Uma execução funcional posterior na stack isolada de apresentação (`gestao_ti_demo_check`, porta 8082) registrou 50.664 requisições, cerca de 837 req/s, 0% de falhas e p95 de 162,71 ms. São execuções com configurações distintas e não devem ser comparadas diretamente nem tratadas como promessa de desempenho em produção. Os resultados de 12/11/2026 permanecem como histórico.
+
+Os testes de recuperação usaram Mailpit; a auditoria não confirmou entrega a uma caixa externa. O blue-green foi exercitado com tags locais v1/v2 da mesma revisão e rollback, não como teste de compatibilidade com uma instalação anterior ao multi-tenancy.
 
 CI (GitHub Actions), em paralelo depois dos builds:
 - **backend / web:** checagem de tipos, regra das migrações, testes unitários e build;
 - **integration:** sobe o Compose inteiro e roda os scripts de integração, resiliência e métricas;
 - **e2e:** testes de interface com o Playwright no Chromium (login, chamado público, atendimento, inventário, perfil do responsável);
-- **deploy:** faz um blue-green completo (v1 → v2 → rollback) com tráfego contínuo e exige zero falhas;
+- **deploy:** testa a mecânica blue-green (v1 → v2 → rollback) com tráfego contínuo e zero falhas; as duas tags locais são da mesma revisão;
 - **publish:** só em push e com tudo verde, publica as imagens no GitHub Container Registry.
 
 ## Equipe e responsabilidades
